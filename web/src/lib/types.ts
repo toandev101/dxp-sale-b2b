@@ -79,3 +79,33 @@ export interface BrandsApiResponse {
     cuisines: string[];
   };
 }
+
+export interface DemoRequestRow {
+  id: number;
+  request_id: string;
+  full_name: string;
+  phone: string | null;
+  email: string;
+  company: string;
+  business_type: string | null;
+  job_title: string | null;
+  locations: string | null;
+  notes: string | null;
+  source: string | null;
+  status: SalesStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DemoRequestsSummary {
+  total: number;
+  newCount: number;
+  contactedCount: number;
+  demoCount: number;
+  wonCount: number;
+}
+
+export interface DemoRequestsApiResponse {
+  requests: DemoRequestRow[];
+  summary: DemoRequestsSummary;
+}

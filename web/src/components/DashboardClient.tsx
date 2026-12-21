@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   Flame,
+  Inbox,
   KeyRound,
   LogOut,
   Phone,
@@ -25,6 +26,7 @@ import type { BrandRow, BrandsApiResponse, ChainConfidence, OrderingStatus, Sale
 import { AdminUsersModal } from "./AdminUsersModal";
 import { BrandDetailDrawer } from "./BrandDetailDrawer";
 import { ChangePasswordModal } from "./ChangePasswordModal";
+import { DemoRequestsPanel } from "./DemoRequestsPanel";
 import { ImportModal } from "./ImportModal";
 import { MarketCharts } from "./MarketCharts";
 
@@ -79,6 +81,8 @@ const SALES_STATUS_LABELS: { value: SalesStatus; label: string }[] = [
 ];
 
 export function DashboardClient() {
+  const [activeTab, setActiveTab] = useState<"brands" | "demo-requests">("brands");
+  const [demoNewCount, setDemoNewCount] = useState<number>(0);
   const [data, setData] = useState<BrandsApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +116,15 @@ export function DashboardClient() {
       .then((res) => (res.ok ? res.json() : null))
       .then((d) => {
         if (d?.user) setCurrentUser(d.user);
+      })
+      .catch(() => {});
+
+    fetch("/api/demo-requests")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (typeof d?.summary?.newCount === "number") {
+          setDemoNewCount(d.summary.newCount);
+        }
       })
       .catch(() => {});
   }, []);
@@ -307,47 +320,91 @@ export function DashboardClient() {
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
+            {activeTab === "brands" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowCharts((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
+                    showCharts
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <BarChart3 className="h-4 w-4" />
+                  Biểu đồ
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchBrands}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                  Làm mới
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Upload className="h-4 w-4" />
+                  Import JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                >
+                  <Download className="h-4 w-4" />
+                  Xuất CSV Sales
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <nav className="-mb-px flex items-center gap-6" aria-label="Dashboard tabs">
             <button
               type="button"
-              onClick={() => setShowCharts((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
-                showCharts
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              onClick={() => setActiveTab("brands")}
+              className={`inline-flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+                activeTab === "brands"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
               }`}
             >
-              <BarChart3 className="h-4 w-4" />
-              Biểu đồ
+              <Building2 className="h-4 w-4" />
+              <span>Bản đồ Chuỗi F&amp;B</span>
             </button>
+
             <button
               type="button"
-              onClick={fetchBrands}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setActiveTab("demo-requests")}
+              className={`inline-flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+                activeTab === "demo-requests"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+              }`}
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Làm mới
+              <Inbox className="h-4 w-4" />
+              <span>Yêu cầu Demo &amp; Liên hệ</span>
+              {demoNewCount > 0 && (
+                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                  {demoNewCount}
+                </span>
+              )}
             </button>
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100"
-            >
-              <Upload className="h-4 w-4" />
-              Import JSON
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
-            >
-              <Download className="h-4 w-4" />
-              Xuất CSV Sales
-            </button>
-          </div>
+          </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        {activeTab === "demo-requests" ? (
+          <DemoRequestsPanel onNewCountChange={setDemoNewCount} />
+        ) : (
+          <>
         {/* KPI Cards */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -822,6 +879,8 @@ export function DashboardClient() {
             <span>Click vào dòng để cập nhật CRM &amp; xem toàn bộ chi nhánh</span>
           </div>
         </section>
+          </>
+        )}
       </main>
 
       <BrandDetailDrawer
