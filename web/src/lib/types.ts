@@ -1,0 +1,81 @@
+export type BrandTier = "A" | "B" | "C" | "S2" | "S1";
+export type OrderingStatus = "none" | "facebook_only" | "static_web" | "has_ordering" | "unknown";
+export type SalesStatus = "new" | "contacted" | "demo" | "proposal" | "won" | "lost";
+export type ChainConfidence = "verified" | "high" | "medium" | "low" | "not_a_chain";
+
+export interface BrandRow {
+  id: number;
+  normalized_name: string;
+  display_name: string;
+  branch_count: number;
+  avg_rating: number | null;
+  total_votes: number;
+  cuisines: string[];
+  cities: string[];
+  sample_photo_url: string | null;
+  tier: BrandTier;
+  lead_score: number;
+  website: string | null;
+  phone: string | null;
+  ordering_status: OrderingStatus;
+  tech_stack: string | null;
+  chain_confidence: ChainConfidence;
+  sales_status: SalesStatus;
+  sales_notes: string | null;
+  data_sources: string[];
+  updated_at: string;
+}
+
+export interface BranchRow {
+  merchant_id: string;
+  brand_id: number;
+  source: string;
+  full_name: string;
+  chain_name: string | null;
+  branch_name: string | null;
+  address: string | null;
+  city: string | null;
+  city_id: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  rating: number | null;
+  vote_count: number;
+  cuisines: string[];
+  phone: string | null;
+  website: string | null;
+  photo_url: string | null;
+  grab_url: string | null;
+}
+
+export interface DashboardSummary {
+  qualifyingBrands: number;
+  totalBrands: number;
+  qualifyingBranches: number;
+  totalBranches: number;
+  tierACount: number;
+  avgLeadScore: number | null;
+  avgRating: number | null;
+  totalCities: number;
+}
+
+export interface MarketChartItem {
+  label: string;
+  brands: number;
+  branches: number;
+}
+
+export interface MarketChartsData {
+  byCity: MarketChartItem[];
+  byTier: { tier: BrandTier; label: string; brands: number; branches: number }[];
+  byCuisine: MarketChartItem[];
+}
+
+export interface BrandsApiResponse {
+  brands: BrandRow[];
+  summary: DashboardSummary;
+  charts: MarketChartsData;
+  filters: {
+    cities: string[];
+    cuisines: string[];
+  };
+}

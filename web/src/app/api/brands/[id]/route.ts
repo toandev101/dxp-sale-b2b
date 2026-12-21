@@ -1,0 +1,199 @@
+import { NextRequest, NextResponse } from "next/server";
+import { pool } from "@/lib/db";
+import { classifyOrderingStatus, classifyTier, computeLeadScore } from "@/lib/b2b";
+import type { ChainConfidence, OrderingStatus, SalesStatus } from "@/lib/types";
+
+const ALLOWED_CONFIDENCE = new Set<ChainConfidence>([
+  "verified",
+  "high",
+  "medium",
+  "low",
+  "not_a_chain",
+]);
+
+const ALLOWED_SALES_STATUSES = new Set<SalesStatus>([
+  "new",
+  "contacted",
+  "demo",
+  "proposal",
+  "won",
+  "lost",
+]);
+
+const ALLOWED_ORDERING_STATUSES = new Set<OrderingStatus>([
+  "none",
+  "facebook_only",
+  "static_web",
+  "has_ordering",
+  "unknown",
+]);
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const brandId = Number(id);
+    if (!Number.isInteger(brandId) || brandId <= 0) {
+      return NextResponse.json({ error: "Invalid brand ID" }, { status: 400 });
+    }
+
+    const [brandRes, branchesRes] = await Promise.all([
+      pool.query(
+        `
+        SELECT
+          id, normalized_name, display_name, branch_count,
+          avg_rating::FLOAT AS avg_rating, total_votes,
+          cuisines, cities, sample_photo_url,
+          tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
+          sales_status, sales_notes, data_sources, updated_at
+        FROM brands
+        WHERE id = $1
+        `,
+        [brandId]
+      ),
+      pool.query(
+        `
+        SELECT
+          merchant_id, brand_id, source, full_name, chain_name, branch_name,
+          address, city, city_id, latitude, longitude,
+          rating::FLOAT AS rating, vote_count, cuisines, phone, website, photo_url, grab_url
+        FROM branches
+        WHERE brand_id = $1
+        ORDER BY city ASC NULLS LAST, vote_count DESC, full_name ASC
+        `,
+        [brandId]
+      ),
+    ]);
+
+    if (brandRes.rows.length === 0) {
+      return NextResponse.json({ error: "Brand not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      brand: brandRes.rows[0],
+      branches: branchesRes.rows,
+    });
+  } catch (err) {
+    console.error("GET /api/brands/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to load brand details" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const brandId = Number(id);
+    if (!Number.isInteger(brandId) || brandId <= 0) {
+      return NextResponse.json({ error: "Invalid brand ID" }, { status: 400 });
+    }
+
+    const body = await request.json();
+    const existingRes = await pool.query(
+      `
+      SELECT id, branch_count, avg_rating::FLOAT AS avg_rating, total_votes,
+             phone, website, ordering_status, chain_confidence, sales_status, sales_notes
+      FROM brands
+      WHERE id = $1
+      `,
+      [brandId]
+    );
+
+    if (existingRes.rows.length === 0) {
+      return NextResponse.json({ error: "Brand not found" }, { status: 404 });
+    }
+
+    const cur = existingRes.rows[0];
+    const nextSalesStatus: SalesStatus =
+      typeof body.sales_status === "string" && ALLOWED_SALES_STATUSES.has(body.sales_status as SalesStatus)
+        ? (body.sales_status as SalesStatus)
+        : cur.sales_status;
+
+    const nextPhone: string | null =
+      body.phone !== undefined ? (String(body.phone || "").trim() || null) : cur.phone;
+    const nextWebsite: string | null =
+      body.website !== undefined ? (String(body.website || "").trim() || null) : cur.website;
+    const nextNotes: string | null =
+      body.sales_notes !== undefined ? (String(body.sales_notes || "").trim() || null) : cur.sales_notes;
+
+    let nextOrderingStatus: OrderingStatus = cur.ordering_status;
+    if (
+      typeof body.ordering_status === "string" &&
+      ALLOWED_ORDERING_STATUSES.has(body.ordering_status as OrderingStatus)
+    ) {
+      nextOrderingStatus = body.ordering_status as OrderingStatus;
+    } else if (body.website !== undefined) {
+      nextOrderingStatus = classifyOrderingStatus(nextWebsite);
+    }
+
+    const tier = classifyTier(cur.branch_count);
+    const leadScore = computeLeadScore({
+      branchCount: cur.branch_count,
+      tier,
+      orderingStatus: nextOrderingStatus,
+      phone: nextPhone,
+      avgRating: cur.avg_rating,
+      totalVotes: cur.total_votes,
+    });
+
+    const nextConfidence: ChainConfidence =
+      typeof body.chain_confidence === "string" &&
+      ALLOWED_CONFIDENCE.has(body.chain_confidence as ChainConfidence)
+        ? (body.chain_confidence as ChainConfidence)
+        : cur.chain_confidence;
+
+    const effectiveSalesStatus: SalesStatus =
+      nextConfidence === "not_a_chain" && body.sales_status === undefined
+        ? "lost"
+        : nextSalesStatus;
+
+    const updated = await pool.query(
+      `
+      UPDATE brands
+      SET
+        sales_status = $1,
+        phone = $2,
+        website = $3,
+        ordering_status = $4,
+        sales_notes = $5,
+        tier = $6,
+        lead_score = $7,
+        chain_confidence = $8,
+        updated_at = NOW()
+      WHERE id = $9
+      RETURNING
+        id, normalized_name, display_name, branch_count,
+        avg_rating::FLOAT AS avg_rating, total_votes,
+        cuisines, cities, sample_photo_url,
+        tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
+        sales_status, sales_notes, data_sources, updated_at
+      `,
+      [
+        effectiveSalesStatus,
+        nextPhone,
+        nextWebsite,
+        nextOrderingStatus,
+        nextNotes,
+        tier,
+        leadScore,
+        nextConfidence,
+        brandId,
+      ]
+    );
+
+    return NextResponse.json({ brand: updated.rows[0] });
+  } catch (err) {
+    console.error("PATCH /api/brands/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to update brand CRM fields" },
+      { status: 500 }
+    );
+  }
+}
