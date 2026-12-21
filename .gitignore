@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+pipeline/.venv/
+pipeline/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Next.js & Vercel
+web/.next/
+web/out/
+web/.vercel/
+.vercel/
+.pytest_cache/
+
+# Environment
+.env
+web/.env.local
+
+# OS
+.DS_Store
