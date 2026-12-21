@@ -1,0 +1,450 @@
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from .cleanup import clean_database
+from .config import DATABASE_URL
+from .geogrid import VIETNAM_CITIES, VIETNAM_REGIONS, generate_grid_cells
+from .google_places_connector import (
+    PRESET_TEXT_QUERIES,
+    fetch_google_place_details,
+    fetch_google_places_city,
+    fetch_google_places_text,
+)
+from .importer import (
+    enrich_all_brands,
+    get_connection,
+    import_branches,
+    import_json_file,
+    init_db,
+    query_brand_stats,
+)
+from .osm_connector import fetch_osm_city
+from .website_scanner import scan_brand_websites
+
+
+def cmd_init_db(_args: argparse.Namespace) -> None:
+    init_db(DATABASE_URL)
+    print("Database schema and B2B migrations applied successfully.")
+
+
+def cmd_list_cities(_args: argparse.Namespace) -> None:
+    print(f"{'Key':<12} {'City':<22} {'Tier':<8} {'Default Grid Cells':>18}")
+    print("-" * 64)
+    for key, spec in VIETNAM_CITIES.items():
+        cells = len(generate_grid_cells(key))
+        print(f"{key:<12} {spec.name:<22} {spec.tier_group:<8} {cells:>18}")
+
+
+def cmd_import(args: argparse.Namespace) -> None:
+    target = Path(args.path)
+    if not target.exists():
+        print(f"Path not found: {target}", file=sys.stderr)
+        sys.exit(1)
+
+    files = sorted(target.glob("*.json")) if target.is_dir() else [target]
+    if not files:
+        print(f"No JSON files found in: {target}", file=sys.stderr)
+        sys.exit(1)
+
+    total_upserted = 0
+    for f in files:
+        res = import_json_file(f, DATABASE_URL)
+        total_upserted += res["upserted_branches"]
+        print(
+            f"Imported {f.name}: {res['upserted_branches']} branches across {res['brands_affected']} brands."
+        )
+    print(f"Done. Total branches processed: {total_upserted}")
+
+
+def cmd_fetch_osm(args: argparse.Namespace) -> None:
+    import time
+
+    if args.city == "all":
+        cities = list(VIETNAM_CITIES.keys())
+    elif args.city == "regions":
+        cities = list(VIETNAM_REGIONS.keys())
+    elif args.city == "vietnam":
+        cities = list(VIETNAM_CITIES.keys()) + list(VIETNAM_REGIONS.keys())
+    else:
+        cities = [c.strip() for c in args.city.split(",") if c.strip()]
+
+    for idx, city_key in enumerate(cities, start=1):
+        print(f"[OSM {idx}/{len(cities)}] Fetching F&B outlets for '{city_key}'...", flush=True)
+        try:
+            branches = fetch_osm_city(city_key, timeout_seconds=args.timeout)
+            print(f"[OSM {idx}/{len(cities)}] Retrieved {len(branches)} outlets for '{city_key}'.", flush=True)
+
+            if args.save_dir:
+                out_dir = Path(args.save_dir)
+                out_dir.mkdir(parents=True, exist_ok=True)
+                out_file = out_dir / f"osm_{city_key}.json"
+                out_file.write_text(
+                    json.dumps([asdict(b) for b in branches], ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                print(f"[OSM] Saved raw dump to {out_file}", flush=True)
+
+            if not args.no_import:
+                res = import_branches(branches, source_name=f"osm:{city_key}", database_url=DATABASE_URL)
+                print(
+                    f"[OSM {idx}/{len(cities)}] Imported {res['upserted_branches']} branches across {res['brands_affected']} brands.",
+                    flush=True,
+                )
+        except Exception as exc:
+            print(f"[OSM {idx}/{len(cities)}] ERROR on '{city_key}': {exc}", file=sys.stderr, flush=True)
+
+        if idx < len(cities) and args.delay > 0:
+            time.sleep(args.delay)
+
+
+def cmd_fetch_google(args: argparse.Namespace) -> None:
+    cities = list(VIETNAM_CITIES.keys()) if args.city == "all" else [c.strip() for c in args.city.split(",") if c.strip()]
+    for idx, city_key in enumerate(cities, start=1):
+        print(
+            f"[Google Places {idx}/{len(cities)}] Scanning '{city_key}' (mode={args.mode}, max_cells={args.max_cells}, max_depth={args.max_depth})...",
+            flush=True,
+        )
+        place_types = [t.strip() for t in args.types.split(",") if t.strip()] if args.types else None
+        branches = fetch_google_places_city(
+            city_key=city_key,
+            api_key=args.api_key,
+            step_km=args.step_km,
+            max_cells=args.max_cells,
+            max_depth=args.max_depth,
+            mode=args.mode,
+            max_pages=args.max_pages,
+            place_types=place_types,
+        )
+        print(f"[Google Places {idx}/{len(cities)}] Retrieved {len(branches)} unique places for '{city_key}'.", flush=True)
+
+        if args.save_dir:
+            out_dir = Path(args.save_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_file = out_dir / f"google_places_{city_key}.json"
+            out_file.write_text(
+                json.dumps([asdict(b) for b in branches], ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(f"[Google Places] Saved raw dump to {out_file}", flush=True)
+
+        if not args.no_import:
+            res = import_branches(
+                branches,
+                source_name=f"google_places:{city_key}",
+                database_url=DATABASE_URL,
+            )
+            print(
+                f"[Google Places {idx}/{len(cities)}] Imported {res['upserted_branches']} branches across {res['brands_affected']} brands.",
+                flush=True,
+            )
+
+
+def cmd_fetch_google_text(args: argparse.Namespace) -> None:
+    if args.preset:
+        if args.preset not in PRESET_TEXT_QUERIES:
+            print(f"Unknown preset '{args.preset}'. Available: {', '.join(PRESET_TEXT_QUERIES)}", file=sys.stderr)
+            sys.exit(1)
+        queries = PRESET_TEXT_QUERIES[args.preset]
+    else:
+        queries = [q.strip() for q in (args.query or "").split(",") if q.strip()]
+
+    if not queries:
+        print("Provide --query or --preset.", file=sys.stderr)
+        sys.exit(1)
+
+    branches = fetch_google_places_text(
+        queries=queries,
+        api_key=args.api_key,
+        max_pages=args.max_pages,
+    )
+    print(f"[Google Text] Retrieved {len(branches)} unique places across {len(queries)} queries.", flush=True)
+    res = import_branches(
+        branches,
+        source_name=f"google_text:{args.preset or queries[0][:30]}",
+        database_url=DATABASE_URL,
+    )
+    print(
+        f"[Google Text] Imported {res['upserted_branches']} branches across {res['brands_affected']} brands.",
+        flush=True,
+    )
+
+
+def cmd_enrich_google_details(args: argparse.Namespace) -> None:
+    """Enrich phone, website, and rating via Place Details ONLY for qualifying chains (>= min_branches)."""
+    import time
+
+    with get_connection(DATABASE_URL) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT b.id, b.display_name, br.merchant_id
+                FROM brands b
+                JOIN LATERAL (
+                    SELECT merchant_id
+                    FROM branches
+                    WHERE brand_id = b.id AND source = 'google_places'
+                    ORDER BY updated_at DESC
+                    LIMIT 1
+                ) br ON TRUE
+                WHERE b.branch_count >= %s
+                  AND (b.phone IS NULL OR b.website IS NULL OR b.avg_rating IS NULL)
+                ORDER BY b.branch_count DESC, b.lead_score DESC
+                LIMIT %s
+                """,
+                (args.min_branches, args.max_brands),
+            )
+            targets = cur.fetchall()
+
+    print(f"[Google Details] Enriching {len(targets)} qualifying chains (min_branches={args.min_branches})...", flush=True)
+    enriched = 0
+    for brand_id, display_name, merchant_id in targets:
+        try:
+            details = fetch_google_place_details(merchant_id, api_key=args.api_key)
+            phone = str(details.get("nationalPhoneNumber") or "").strip() or None
+            website = str(details.get("websiteUri") or "").strip() or None
+            rating = float(details["rating"]) if details.get("rating") is not None else None
+            votes = int(details.get("userRatingCount") or 0)
+
+            with get_connection(DATABASE_URL) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE branches
+                        SET
+                            phone = COALESCE(%s, phone),
+                            website = COALESCE(%s, website),
+                            rating = COALESCE(%s, rating),
+                            vote_count = GREATEST(%s, vote_count),
+                            updated_at = NOW()
+                        WHERE merchant_id = %s
+                        """,
+                        (phone, website, rating, votes, merchant_id),
+                    )
+                    cur.execute(
+                        """
+                        UPDATE brands
+                        SET
+                            phone = COALESCE(%s, phone),
+                            website = COALESCE(%s, website),
+                            avg_rating = COALESCE(avg_rating, %s),
+                            total_votes = GREATEST(total_votes, %s),
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (phone, website, rating, votes, brand_id),
+                    )
+                conn.commit()
+            enriched += 1
+            print(f"  + {display_name}: phone={phone or '-'} | web={website or '-'} | rating={rating or '-'}", flush=True)
+        except Exception as exc:
+            print(f"  ! {display_name} ({merchant_id}): {exc}", file=sys.stderr, flush=True)
+        time.sleep(0.15)
+
+    enrich_all_brands(DATABASE_URL)
+    print(f"[Google Details] Done. Enriched {enriched}/{len(targets)} chains and recomputed lead scores.", flush=True)
+
+
+def cmd_enrich_b2b(_args: argparse.Namespace) -> None:
+    count = enrich_all_brands(DATABASE_URL)
+    print(f"Recomputed B2B tier, ordering status, and lead score for {count} brands.")
+
+
+def cmd_clean_db(_args: argparse.Namespace) -> None:
+    res = clean_database(DATABASE_URL)
+    print(
+        f"Cleanup complete: reclustered {res['reclustered_branches']} branches, "
+        f"merged {res.get('merged_prefixes', 0)} prefix-chains, "
+        f"merged {res.get('merged_domains', 0)} domain-chains, "
+        f"deduped {res.get('deduped_spatial', 0)} spatial duplicates (<80m), "
+        f"removed {res['removed_foreign']} foreign-script brands, "
+        f"removed {res['removed_generic']} generic non-brand names, "
+        f"merged {res['merged_aliases']} duplicate aliases, "
+        f"recomputed {res['recomputed_brands']} brands."
+    )
+
+
+def cmd_scan_websites(args: argparse.Namespace) -> None:
+    res = scan_brand_websites(
+        min_branches=args.min_branches,
+        max_brands=args.max_brands,
+        workers=args.workers,
+        database_url=DATABASE_URL,
+    )
+    print(
+        f"Website scan complete ({res['scanned']} sites): "
+        f"has_ordering={res['has_ordering']}, "
+        f"static_web={res['static_web']}, "
+        f"facebook_only={res['facebook_only']}, "
+        f"unreachable={res['unreachable']}."
+    )
+
+
+def cmd_stats(args: argparse.Namespace) -> None:
+    rows = query_brand_stats(min_branches=args.min_branches, database_url=DATABASE_URL)
+    if not rows:
+        print(f"No brands found with >= {args.min_branches} branches.")
+        return
+
+    print(f"{'Brand':<30} {'Br':>4} {'Tier':>4} {'Score':>5} {'Ordering':<14} {'Cities'}")
+    print("-" * 92)
+    for (
+        display_name,
+        branch_count,
+        tier,
+        lead_score,
+        _avg_rating,
+        _total_votes,
+        ordering_status,
+        _phone,
+        _website,
+        _cuisines,
+        cities,
+    ) in rows:
+        cities_str = ", ".join(cities or [])
+        print(
+            f"{display_name[:29]:<30} {branch_count:>4} {tier:>4} {lead_score:>5} {ordering_status:<14} {cities_str}"
+        )
+    print("-" * 92)
+    print(f"Total qualifying brands (>= {args.min_branches} branches): {len(rows)}")
+
+
+def cmd_export_csv(args: argparse.Namespace) -> None:
+    rows = query_brand_stats(min_branches=args.min_branches, database_url=DATABASE_URL)
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            [
+                "Brand",
+                "Branch Count",
+                "Tier",
+                "Lead Score",
+                "Avg Rating",
+                "Total Votes",
+                "Ordering Status",
+                "Phone",
+                "Website",
+                "Cuisines",
+                "Cities",
+            ]
+        )
+        for (
+            display_name,
+            branch_count,
+            tier,
+            lead_score,
+            avg_rating,
+            total_votes,
+            ordering_status,
+            phone,
+            website,
+            cuisines,
+            cities,
+        ) in rows:
+            writer.writerow(
+                [
+                    display_name,
+                    branch_count,
+                    tier,
+                    lead_score,
+                    f"{avg_rating:.2f}" if avg_rating is not None else "",
+                    total_votes,
+                    ordering_status,
+                    phone or "",
+                    website or "",
+                    ", ".join(cuisines or []),
+                    ", ".join(cities or []),
+                ]
+            )
+    print(f"Exported {len(rows)} brands to {output}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="grabfood-pipeline",
+        description="Vietnam F&B B2B Market Mapping & Chain Intelligence Pipeline (Opero Ordering).",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init-db", help="Initialize PostgreSQL tables and apply B2B migrations")
+    p_init.set_defaults(func=cmd_init_db)
+
+    p_cities = sub.add_parser("list-cities", help="List supported Vietnam cities and geo-grid sizes")
+    p_cities.set_defaults(func=cmd_list_cities)
+
+    p_import = sub.add_parser("import", help="Import GrabFood/normalized JSON file or directory")
+    p_import.add_argument("path", help="Path to JSON file or directory of JSON files")
+    p_import.set_defaults(func=cmd_import)
+
+    p_osm = sub.add_parser("fetch-osm", help="Fetch free F&B data from OpenStreetMap Overpass API")
+    p_osm.add_argument(
+        "--city",
+        required=True,
+        help="City/region key, comma-separated list, 'all' (10 cities), 'regions' (8 regions), or 'vietnam' (full country)",
+    )
+    p_osm.add_argument("--timeout", type=int, default=90)
+    p_osm.add_argument("--delay", type=float, default=3.0, help="Polite delay in seconds between Overpass queries")
+    p_osm.add_argument("--save-dir", default=None, help="Optional directory to save raw JSON dumps")
+    p_osm.add_argument("--no-import", action="store_true", help="Only fetch/save without importing to PostgreSQL")
+    p_osm.set_defaults(func=cmd_fetch_osm)
+
+    p_gp = sub.add_parser("fetch-google", help="Fetch F&B data via official Google Places API (New) geo-grid")
+    p_gp.add_argument("--city", required=True, help="City key (e.g. danang, hcm, hanoi, or 'all')")
+    p_gp.add_argument("--api-key", default=None, help="Override GOOGLE_PLACES_API_KEY from .env")
+    p_gp.add_argument("--mode", choices=["pro", "full"], default="pro", help="'pro' (5k free/mo) or 'full' (inline phone/web)")
+    p_gp.add_argument("--step-km", type=float, default=None, help="Initial grid cell step in km")
+    p_gp.add_argument("--max-cells", type=int, default=40, help="Max API requests to make per city (budget cap)")
+    p_gp.add_argument("--max-depth", type=int, default=2, help="Max quadtree subdivision depth")
+    p_gp.add_argument("--max-pages", type=int, default=3, help="Max pages per cell/type via next_page_token (up to 3 = 60 results)")
+    p_gp.add_argument("--types", default=None, help="Comma-separated place types (e.g. meal_takeaway,meal_delivery,bar)")
+    p_gp.add_argument("--save-dir", default=None, help="Optional directory to save raw JSON dumps")
+    p_gp.add_argument("--no-import", action="store_true", help="Only fetch/save without importing to PostgreSQL")
+    p_gp.set_defaults(func=cmd_fetch_google)
+
+    p_gtext = sub.add_parser("fetch-google-text", help="Search Google Places by text query or preset (catches chains without type=cafe)")
+    p_gtext.add_argument("--query", default=None, help="Comma-separated queries (e.g. 'Sense Tea Hồ Chí Minh')")
+    p_gtext.add_argument("--preset", default=None, help="Preset query pack (e.g. 'hcm_hanoi_chains')")
+    p_gtext.add_argument("--max-pages", type=int, default=3)
+    p_gtext.add_argument("--api-key", default=None)
+    p_gtext.set_defaults(func=cmd_fetch_google_text)
+
+    p_gdet = sub.add_parser("enrich-google-details", help="Enrich phone/website/rating ONLY for qualifying chains (>= 3 branches)")
+    p_gdet.add_argument("--min-branches", type=int, default=3)
+    p_gdet.add_argument("--max-brands", type=int, default=150)
+    p_gdet.add_argument("--api-key", default=None)
+    p_gdet.set_defaults(func=cmd_enrich_google_details)
+
+    p_enrich = sub.add_parser("enrich-b2b", help="Recompute Tier A/B/C/S2/S1, Ordering Status, and Lead Score")
+    p_enrich.set_defaults(func=cmd_enrich_b2b)
+
+    p_clean = sub.add_parser("clean-db", help="Remove generic/foreign noise, merge duplicate aliases, and recompute metrics")
+    p_clean.set_defaults(func=cmd_clean_db)
+
+    p_scan = sub.add_parser("scan-websites", help="Scan brand websites to detect ordering capability & competitor platforms")
+    p_scan.add_argument("--min-branches", type=int, default=3)
+    p_scan.add_argument("--max-brands", type=int, default=300)
+    p_scan.add_argument("--workers", type=int, default=12)
+    p_scan.set_defaults(func=cmd_scan_websites)
+
+    p_stats = sub.add_parser("stats", help="Show brands with at least N branches (default 3, i.e. Tier A+)")
+    p_stats.add_argument("--min-branches", type=int, default=3)
+    p_stats.set_defaults(func=cmd_stats)
+
+    p_export = sub.add_parser("export-csv", help="Export qualifying brands to CSV")
+    p_export.add_argument("output", help="Output CSV file path")
+    p_export.add_argument("--min-branches", type=int, default=3)
+    p_export.set_defaults(func=cmd_export_csv)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

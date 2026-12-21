@@ -1,0 +1,492 @@
+{
+  "searchResult": {
+    "totalCount": 74,
+    "searchMerchants": [
+      {
+        "id": "5-C6VTBCA2L4AUNJ",
+        "address": { "name": "ToCoToCo - 62 Phổ Quang", "street": "62 Phổ Quang, P.2, Q.Tân Bình", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "ToCoToCo",
+        "branchName": "62 Phổ Quang",
+        "latlng": { "latitude": 10.8051, "longitude": 106.6652 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 302 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN2",
+        "address": { "name": "ToCoToCo - 125 Nguyễn Văn Cừ", "street": "125 Nguyễn Văn Cừ, P.2, Q.5", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.7, "vote_count": 418 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN3",
+        "address": { "name": "ToCoToCo - 458 Lê Văn Sỹ", "street": "458 Lê Văn Sỹ, P.14, Q.3", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "ToCoToCo",
+        "branchName": "458 Lê Văn Sỹ",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.6, "vote_count": 512 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN4",
+        "address": { "name": "ToCoToCo - 210 Phan Xích Long", "street": "210 Phan Xích Long, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 625 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN5",
+        "address": { "name": "ToCoToCo - 19 Cầu Giấy", "street": "19 Cầu Giấy, Q.Cầu Giấy", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "ToCoToCo",
+        "branchName": "19 Cầu Giấy",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.7, "vote_count": 890 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN6",
+        "address": { "name": "ToCoToCo - 95 Chùa Bộc", "street": "95 Chùa Bộc, Q.Đống Đa", "city": "Ha Noi", "cityId": 10 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.6, "vote_count": 740 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN7",
+        "address": { "name": "ToCoToCo - 142 Nguyễn Văn Linh", "street": "142 Nguyễn Văn Linh, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "ToCoToCo",
+        "branchName": "142 Nguyễn Văn Linh",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 284 }
+      },
+      {
+        "id": "5-C6VTBCA2L4AUN8",
+        "address": { "name": "ToCoToCo - 88 Trần Hưng Đạo", "street": "88 Trần Hưng Đạo, Q.Ninh Kiều", "city": "Can Tho", "cityId": 12 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.7, "vote_count": 195 }
+      },
+
+      {
+        "id": "5-C3JFVYMYRK4JPE",
+        "address": { "name": "Highlands Coffee - 1B Phổ Quang", "street": "1B Phổ Quang, P.2, Q.Tân Bình", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Highlands Coffee",
+        "branchName": "1B Phổ Quang",
+        "latlng": { "latitude": 10.8042, "longitude": 106.6649 },
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà", "Nước Ép"], "rating": 4.6, "vote_count": 756 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP2",
+        "address": { "name": "Highlands Coffee - Vincom Đồng Khởi", "street": "72 Lê Thánh Tôn, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Vincom Đồng Khởi",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà", "Bánh Mì"], "rating": 4.7, "vote_count": 1240 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP3",
+        "address": { "name": "Highlands Coffee - Landmark 81", "street": "208 Nguyễn Hữu Cảnh, Q.Bình Thạnh", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Landmark 81",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.8, "vote_count": 980 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP4",
+        "address": { "name": "Highlands Coffee - 145 Nguyễn Thị Minh Khai", "street": "145 Nguyễn Thị Minh Khai, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Highlands Coffee",
+        "branchName": "145 Nguyễn Thị Minh Khai",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.6, "vote_count": 640 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP5",
+        "address": { "name": "Highlands Coffee - Hàm Cá Mập", "street": "1 Đinh Tiên Hoàng, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Hàm Cá Mập",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.7, "vote_count": 1520 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP6",
+        "address": { "name": "Highlands Coffee - Royal City", "street": "72A Nguyễn Trãi, Q.Thanh Xuân", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Royal City",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.6, "vote_count": 830 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP7",
+        "address": { "name": "Highlands Coffee - Duy Tân", "street": "18 Duy Tân, Q.Cầu Giấy", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Duy Tân",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.7, "vote_count": 910 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP8",
+        "address": { "name": "Highlands Coffee - Bạch Đằng", "street": "74 Bạch Đằng, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Bạch Đằng",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.8, "vote_count": 530 }
+      },
+      {
+        "id": "5-C3JFVYMYRK4JP9",
+        "address": { "name": "Highlands Coffee - Vincom Plaza Xuân Khánh", "street": "209 Đường 30/4, Q.Ninh Kiều", "city": "Can Tho", "cityId": 12 },
+        "chainName": "Highlands Coffee",
+        "branchName": "Vincom Plaza Xuân Khánh",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.6, "vote_count": 410 }
+      },
+
+      {
+        "id": "5-PL000000000001",
+        "address": { "name": "Phúc Long Coffee & Tea - 42 Ngô Đức Kế", "street": "42 Ngô Đức Kế, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Phúc Long Coffee & Tea",
+        "branchName": "42 Ngô Đức Kế",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.8, "vote_count": 1420 }
+      },
+      {
+        "id": "5-PL000000000002",
+        "address": { "name": "Phúc Long Coffee & Tea - 350 Lê Văn Sỹ", "street": "350 Lê Văn Sỹ, Q.3", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Phúc Long Coffee & Tea",
+        "branchName": "350 Lê Văn Sỹ",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.7, "vote_count": 890 }
+      },
+      {
+        "id": "5-PL000000000003",
+        "address": { "name": "Phúc Long Coffee & Tea - Crescent Mall", "street": "101 Tôn Dật Tiên, Q.7", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.8, "vote_count": 760 }
+      },
+      {
+        "id": "5-PL000000000004",
+        "address": { "name": "Phúc Long Coffee & Tea - 82 Trần Hưng Đạo", "street": "82 Trần Hưng Đạo, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Phúc Long Coffee & Tea",
+        "branchName": "82 Trần Hưng Đạo",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.7, "vote_count": 1120 }
+      },
+      {
+        "id": "5-PL000000000005",
+        "address": { "name": "Phúc Long Coffee & Tea - 66 Nguyễn Chí Thanh", "street": "66 Nguyễn Chí Thanh, Q.Đống Đa", "city": "Ha Noi", "cityId": 10 },
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.6, "vote_count": 680 }
+      },
+      {
+        "id": "5-PL000000000006",
+        "address": { "name": "Phúc Long Coffee & Tea - 59 Nguyễn Văn Linh", "street": "59 Nguyễn Văn Linh, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "Phúc Long Coffee & Tea",
+        "branchName": "59 Nguyễn Văn Linh",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.8, "vote_count": 510 }
+      },
+      {
+        "id": "5-PL000000000007",
+        "address": { "name": "Phúc Long Coffee & Tea - Aeon Mall Lê Chân", "street": "10 Võ Nguyên Giáp, Q.Lê Chân", "city": "Hai Phong", "cityId": 13 },
+        "chainName": "Phúc Long Coffee & Tea",
+        "branchName": "Aeon Mall Lê Chân",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Cà Phê", "Trà"], "rating": 4.7, "vote_count": 390 }
+      },
+
+      {
+        "id": "5-TCH00000000001",
+        "address": { "name": "The Coffee House - 86 Cao Thắng", "street": "86 Cao Thắng, Q.3", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "The Coffee House",
+        "branchName": "86 Cao Thắng",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà", "Bánh Ngọt"], "rating": 4.7, "vote_count": 820 }
+      },
+      {
+        "id": "5-TCH00000000002",
+        "address": { "name": "The Coffee House - 141 Nguyễn Thái Bình", "street": "141 Nguyễn Thái Bình, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "The Coffee House",
+        "branchName": "141 Nguyễn Thái Bình",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.6, "vote_count": 540 }
+      },
+      {
+        "id": "5-TCH00000000003",
+        "address": { "name": "The Coffee House - 249 Lý Thường Kiệt", "street": "249 Lý Thường Kiệt, Q.11", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.7, "vote_count": 490 }
+      },
+      {
+        "id": "5-TCH00000000004",
+        "address": { "name": "The Coffee House - 23M Hai Bà Trưng", "street": "23M Hai Bà Trưng, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "The Coffee House",
+        "branchName": "23M Hai Bà Trưng",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.7, "vote_count": 710 }
+      },
+      {
+        "id": "5-TCH00000000005",
+        "address": { "name": "The Coffee House - 60 Vũ Phạm Hàm", "street": "60 Vũ Phạm Hàm, Q.Cầu Giấy", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "The Coffee House",
+        "branchName": "60 Vũ Phạm Hàm",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.6, "vote_count": 620 }
+      },
+      {
+        "id": "5-TCH00000000006",
+        "address": { "name": "The Coffee House - 80 Pasteur", "street": "80 Pasteur, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà"], "rating": 4.8, "vote_count": 350 }
+      },
+
+      {
+        "id": "5-KTN00000000001",
+        "address": { "name": "Katinat Coffee & Tea House - 91 Đồng Khởi", "street": "91 Đồng Khởi, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Katinat Coffee & Tea House",
+        "branchName": "91 Đồng Khởi",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 940 }
+      },
+      {
+        "id": "5-KTN00000000002",
+        "address": { "name": "Katinat Coffee & Tea House - 10B Sương Nguyệt Ánh", "street": "10B Sương Nguyệt Ánh, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Katinat Coffee & Tea House",
+        "branchName": "10B Sương Nguyệt Ánh",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà Sữa"], "rating": 4.7, "vote_count": 610 }
+      },
+      {
+        "id": "5-KTN00000000003",
+        "address": { "name": "Katinat Coffee & Tea House - 183 Phan Xích Long", "street": "183 Phan Xích Long, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà Sữa"], "rating": 4.8, "vote_count": 720 }
+      },
+      {
+        "id": "5-KTN00000000004",
+        "address": { "name": "Katinat Coffee & Tea House - 60 Lý Thường Kiệt", "street": "60 Lý Thường Kiệt, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Katinat Coffee & Tea House",
+        "branchName": "60 Lý Thường Kiệt",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà Sữa"], "rating": 4.7, "vote_count": 830 }
+      },
+      {
+        "id": "5-KTN00000000005",
+        "address": { "name": "Katinat Coffee & Tea House - 122 Đường 30/4", "street": "122 Đường 30/4, Q.Ninh Kiều", "city": "Can Tho", "cityId": 12 },
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà Sữa"], "rating": 4.8, "vote_count": 290 }
+      },
+
+      {
+        "id": "5-MX000000000001",
+        "address": { "name": "Mixue - 159 Giảng Võ", "street": "159 Giảng Võ, Q.Đống Đa", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Mixue",
+        "branchName": "159 Giảng Võ",
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.8, "vote_count": 1150 }
+      },
+      {
+        "id": "5-MX000000000002",
+        "address": { "name": "Mixue - 88 Xuân Thủy", "street": "88 Xuân Thủy, Q.Cầu Giấy", "city": "Ha Noi", "cityId": 10 },
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.7, "vote_count": 920 }
+      },
+      {
+        "id": "5-MX000000000003",
+        "address": { "name": "Mixue - 214 Nguyễn Gia Trí", "street": "214 Nguyễn Gia Trí, Q.Bình Thạnh", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Mixue",
+        "branchName": "214 Nguyễn Gia Trí",
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.8, "vote_count": 640 }
+      },
+      {
+        "id": "5-MX000000000004",
+        "address": { "name": "Mixue - 345 Sư Vạn Hạnh", "street": "345 Sư Vạn Hạnh, Q.10", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.7, "vote_count": 530 }
+      },
+      {
+        "id": "5-MX000000000005",
+        "address": { "name": "Mixue - 110 Lạch Tray", "street": "110 Lạch Tray, Q.Ngô Quyền", "city": "Hai Phong", "cityId": 13 },
+        "chainName": "Mixue",
+        "branchName": "110 Lạch Tray",
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.8, "vote_count": 410 }
+      },
+      {
+        "id": "5-MX000000000006",
+        "address": { "name": "Mixue - 75 Lê Duẩn", "street": "75 Lê Duẩn, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "merchantBrief": { "cuisine": ["Kem", "Trà Sữa"], "rating": 4.7, "vote_count": 380 }
+      },
+
+      {
+        "id": "5-C8JVRYLTABWTHE",
+        "address": { "name": "Starbucks Coffee - Phổ Quang", "street": "119 Phổ Quang, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Starbucks Coffee",
+        "branchName": "Phổ Quang",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Trà", "Bánh Ngọt"], "rating": 4.8, "vote_count": 620 }
+      },
+      {
+        "id": "5-SB000000000002",
+        "address": { "name": "Starbucks Coffee - New World", "street": "76 Lê Lai, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Starbucks Coffee",
+        "branchName": "New World",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Bánh Ngọt"], "rating": 4.9, "vote_count": 1340 }
+      },
+      {
+        "id": "5-SB000000000003",
+        "address": { "name": "Starbucks Coffee - Thảo Điền", "street": "16 Thảo Điền, TP.Thủ Đức", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Starbucks Coffee",
+        "branchName": "Thảo Điền",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Bánh Ngọt"], "rating": 4.8, "vote_count": 780 }
+      },
+      {
+        "id": "5-SB000000000004",
+        "address": { "name": "Starbucks Coffee - 32 Hàng Bài", "street": "32 Hàng Bài, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Starbucks Coffee",
+        "branchName": "32 Hàng Bài",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Bánh Ngọt"], "rating": 4.8, "vote_count": 1120 }
+      },
+      {
+        "id": "5-SB000000000005",
+        "address": { "name": "Starbucks Coffee - 50 Bạch Đằng", "street": "50 Bạch Đằng, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "Starbucks Coffee",
+        "branchName": "50 Bạch Đằng",
+        "merchantBrief": { "cuisine": ["Cà Phê", "Bánh Ngọt"], "rating": 4.9, "vote_count": 590 }
+      },
+
+      {
+        "id": "5-PLT00000000001",
+        "address": { "name": "Cơm Tấm Phúc Lộc Thọ - 236 Đinh Tiên Hoàng", "street": "236 Đinh Tiên Hoàng, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Cơm Tấm Phúc Lộc Thọ",
+        "branchName": "236 Đinh Tiên Hoàng",
+        "merchantBrief": { "cuisine": ["Cơm", "Món Việt"], "rating": 4.7, "vote_count": 1850 }
+      },
+      {
+        "id": "5-PLT00000000002",
+        "address": { "name": "Cơm Tấm Phúc Lộc Thọ - 115 Tô Hiến Thành", "street": "115 Tô Hiến Thành, Q.10", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cơm", "Món Việt"], "rating": 4.6, "vote_count": 1240 }
+      },
+      {
+        "id": "5-PLT00000000003",
+        "address": { "name": "Cơm Tấm Phúc Lộc Thọ - 38 Lê Văn Việt", "street": "38 Lê Văn Việt, TP.Thủ Đức", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Cơm Tấm Phúc Lộc Thọ",
+        "branchName": "38 Lê Văn Việt",
+        "merchantBrief": { "cuisine": ["Cơm", "Món Việt"], "rating": 4.7, "vote_count": 980 }
+      },
+      {
+        "id": "5-PLT00000000004",
+        "address": { "name": "Cơm Tấm Phúc Lộc Thọ - 526 Nguyễn Thị Thập", "street": "526 Nguyễn Thị Thập, Q.7", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cơm", "Món Việt"], "rating": 4.6, "vote_count": 870 }
+      },
+      {
+        "id": "5-PLT00000000005",
+        "address": { "name": "Cơm Tấm Phúc Lộc Thọ - 223 Phan Xích Long", "street": "223 Phan Xích Long, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Cơm Tấm Phúc Lộc Thọ",
+        "branchName": "223 Phan Xích Long",
+        "merchantBrief": { "cuisine": ["Cơm", "Món Việt"], "rating": 4.8, "vote_count": 1120 }
+      },
+
+      {
+        "id": "5-JLB00000000001",
+        "address": { "name": "Jollibee - 194D Pasteur", "street": "194D Pasteur, Q.3", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Jollibee",
+        "branchName": "194D Pasteur",
+        "merchantBrief": { "cuisine": ["Gà Rán", "Thức Ăn Nhanh"], "rating": 4.7, "vote_count": 960 }
+      },
+      {
+        "id": "5-JLB00000000002",
+        "address": { "name": "Jollibee - 356 Quang Trung", "street": "356 Quang Trung, Q.Gò Vấp", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Jollibee",
+        "branchName": "356 Quang Trung",
+        "merchantBrief": { "cuisine": ["Gà Rán", "Thức Ăn Nhanh"], "rating": 4.6, "vote_count": 810 }
+      },
+      {
+        "id": "5-JLB00000000003",
+        "address": { "name": "Jollibee - 303 Tô Hiệu", "street": "303 Tô Hiệu, Q.Cầu Giấy", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Jollibee",
+        "branchName": "303 Tô Hiệu",
+        "merchantBrief": { "cuisine": ["Gà Rán", "Thức Ăn Nhanh"], "rating": 4.7, "vote_count": 730 }
+      },
+      {
+        "id": "5-JLB00000000004",
+        "address": { "name": "Jollibee - Sense City Cần Thơ", "street": "1 Đại lộ Hòa Bình, Q.Ninh Kiều", "city": "Can Tho", "cityId": 12 },
+        "chainName": "Jollibee",
+        "branchName": "Sense City Cần Thơ",
+        "merchantBrief": { "cuisine": ["Gà Rán", "Thức Ăn Nhanh"], "rating": 4.8, "vote_count": 520 }
+      },
+
+      {
+        "id": "5-C7LZMAD2CKTXV6",
+        "address": { "name": "McDonald’s - Phan Xích Long", "street": "182 Phan Xích Long, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Burger", "Gà Rán", "Thức Ăn Nhanh"], "rating": 4.6, "vote_count": 1180 }
+      },
+      {
+        "id": "5-MCD00000000002",
+        "address": { "name": "McDonald's - Đa Kao", "street": "2-6 Bis Điện Biên Phủ, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "McDonald's",
+        "branchName": "Đa Kao",
+        "merchantBrief": { "cuisine": ["Burger", "Gà Rán", "Thức Ăn Nhanh"], "rating": 4.7, "vote_count": 1640 }
+      },
+      {
+        "id": "5-MCD00000000003",
+        "address": { "name": "McDonald's - Hồ Gươm", "street": "2 Hàng Bài, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "McDonald's",
+        "branchName": "Hồ Gươm",
+        "merchantBrief": { "cuisine": ["Burger", "Gà Rán", "Thức Ăn Nhanh"], "rating": 4.7, "vote_count": 1410 }
+      },
+      {
+        "id": "5-MCD00000000004",
+        "address": { "name": "McDonald’s - Bến Thành", "street": "2-2A Trần Hưng Đạo, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Burger", "Gà Rán", "Thức Ăn Nhanh"], "rating": 4.6, "vote_count": 990 }
+      },
+
+      {
+        "id": "5-GC000000000001",
+        "address": { "name": "Gong Cha - 160 Phan Xích Long", "street": "160 Phan Xích Long, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Gong Cha",
+        "branchName": "160 Phan Xích Long",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 780 }
+      },
+      {
+        "id": "5-GC000000000002",
+        "address": { "name": "Gong Cha - 83 Hồ Tùng Mậu", "street": "83 Hồ Tùng Mậu, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Gong Cha",
+        "branchName": "83 Hồ Tùng Mậu",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.7, "vote_count": 910 }
+      },
+      {
+        "id": "5-GC000000000003",
+        "address": { "name": "Gong Cha - 56 Lý Thường Kiệt", "street": "56 Lý Thường Kiệt, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Gong Cha",
+        "branchName": "56 Lý Thường Kiệt",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.8, "vote_count": 650 }
+      },
+      {
+        "id": "5-GC000000000004",
+        "address": { "name": "Gong Cha - 25 Nguyễn Văn Linh", "street": "25 Nguyễn Văn Linh, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "Gong Cha",
+        "branchName": "25 Nguyễn Văn Linh",
+        "merchantBrief": { "cuisine": ["Trà Sữa", "Trà"], "rating": 4.7, "vote_count": 430 }
+      },
+
+      {
+        "id": "5-P4P00000000001",
+        "address": { "name": "Pizza 4P's - Lê Thánh Tôn", "street": "8/15 Lê Thánh Tôn, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "chainName": "Pizza 4P's",
+        "branchName": "Lê Thánh Tôn",
+        "merchantBrief": { "cuisine": ["Pizza", "Món Ý"], "rating": 4.9, "vote_count": 1520 }
+      },
+      {
+        "id": "5-P4P00000000002",
+        "address": { "name": "Pizza 4P's - Tràng Tiền", "street": "43 Tràng Tiền, Q.Hoàn Kiếm", "city": "Ha Noi", "cityId": 10 },
+        "chainName": "Pizza 4P's",
+        "branchName": "Tràng Tiền",
+        "merchantBrief": { "cuisine": ["Pizza", "Món Ý"], "rating": 4.9, "vote_count": 1180 }
+      },
+      {
+        "id": "5-P4P00000000003",
+        "address": { "name": "Pizza 4P's - Hoàng Văn Thụ", "street": "8 Hoàng Văn Thụ, Q.Hải Châu", "city": "Da Nang", "cityId": 11 },
+        "chainName": "Pizza 4P's",
+        "branchName": "Hoàng Văn Thụ",
+        "merchantBrief": { "cuisine": ["Pizza", "Món Ý"], "rating": 4.9, "vote_count": 760 }
+      },
+
+      {
+        "id": "5-C6XKVBEJEECTKA",
+        "address": { "name": "KUGO XÔI - BÚN THỊT NƯỚNG - Trường Sơn", "street": "45 Trường Sơn, Q.Tân Bình", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cơm", "Xôi", "Thịt Nướng"], "rating": 4.6, "vote_count": 215 }
+      },
+      {
+        "id": "5-KUGO0000000002",
+        "address": { "name": "KUGO XÔI - BÚN THỊT NƯỚNG - Cộng Hòa", "street": "120 Cộng Hòa, Q.Tân Bình", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cơm", "Xôi", "Thịt Nướng"], "rating": 4.5, "vote_count": 180 }
+      },
+      {
+        "id": "5-KUGO0000000003",
+        "address": { "name": "KUGO XÔI - BÚN THỊT NƯỚNG - Lê Văn Sỹ", "street": "210 Lê Văn Sỹ, Q.Phú Nhuận", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Cơm", "Xôi", "Thịt Nướng"], "rating": 4.7, "vote_count": 140 }
+      },
+
+      {
+        "id": "5-C7NAANB3LRBVCT",
+        "address": { "name": "Bánh Mì Huynh Hoa", "street": "26 Lê Thị Riêng, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Bánh Mì", "Ăn Vặt"], "rating": 4.7, "vote_count": 3420 }
+      },
+      {
+        "id": "5-BMHH0000000002",
+        "address": { "name": "Bánh Mì Huynh Hoa - Nguyễn Trãi", "street": "188 Nguyễn Trãi, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Bánh Mì", "Ăn Vặt"], "rating": 4.6, "vote_count": 890 }
+      },
+
+      {
+        "id": "5-PHP00000000001",
+        "address": { "name": "Phở Hòa Pasteur - 260C Pasteur", "street": "260C Pasteur, Q.3", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Phở", "Món Việt"], "rating": 4.7, "vote_count": 1620 }
+      },
+      {
+        "id": "5-PHP00000000002",
+        "address": { "name": "Phở Hòa Pasteur - Thảo Điền", "street": "22 Xuân Thủy, TP.Thủ Đức", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Phở", "Món Việt"], "rating": 4.6, "vote_count": 540 }
+      },
+
+      {
+        "id": "5-BBH00000000001",
+        "address": { "name": "Bún Bò Huế Đông Ba", "street": "207B Nguyễn Văn Thủ, Q.1", "city": "Ho Chi Minh", "cityId": 9 },
+        "merchantBrief": { "cuisine": ["Bún", "Món Việt"], "rating": 4.7, "vote_count": 910 }
+      }
+    ]
+  }
+}
