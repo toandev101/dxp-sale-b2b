@@ -9,7 +9,12 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from .cleanup import clean_database, is_generic_or_coincidental_name, reclassify_generic_chains
+from .cleanup import (
+    clean_database,
+    dedupe_brand_variants,
+    is_generic_or_coincidental_name,
+    reclassify_generic_chains,
+)
 from .config import DATABASE_URL, ROOT_DIR
 from .contact_crawler import crawl_brand_contacts
 from .geogrid import VIETNAM_CITIES, VIETNAM_REGIONS, generate_grid_cells
@@ -362,6 +367,16 @@ def cmd_clean_noise(args: argparse.Namespace) -> None:
     print(
         f"[Clean Noise ({args.db})] Demoted {res['demoted_to_low']} generic/coincidental brands to 'low', "
         f"unassigned {res['unassigned_noise']} untouched noise leads, fixed {res['fixed_aliases']} aliases."
+    )
+
+
+def cmd_dedupe_brands(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = dedupe_brand_variants(db_url)
+    print(
+        f"[Dedupe Brands ({args.db})] Merged {res['merged_variants']} name variants + "
+        f"{res['merged_domains']} domain variants, removed {res['deduped_spatial']} spatial duplicates (<80m), "
+        f"updated {res['winners_updated']} chains."
     )
 
 
@@ -769,6 +784,10 @@ def main() -> None:
     p_cnoise = sub.add_parser("clean-noise", help="Demote remaining generic dish/venue/person-name noise chains to 'low'")
     p_cnoise.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
     p_cnoise.set_defaults(func=cmd_clean_noise)
+
+    p_dedupe = sub.add_parser("dedupe-brands", help="CRM-safe smart merge of duplicate brand spelling/prefix/domain variants")
+    p_dedupe.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_dedupe.set_defaults(func=cmd_dedupe_brands)
 
     p_contacts = sub.add_parser("extract-contacts", help="Deep-crawl brand websites for Email, Hotline, Facebook, Instagram, TikTok, Zalo OA, Company Name & Tax Code")
     p_contacts.add_argument("--min-branches", type=int, default=3)

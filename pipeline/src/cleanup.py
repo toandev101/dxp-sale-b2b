@@ -338,14 +338,45 @@ def _merge_brand_into(cur, src_id: int, dst_id: int) -> None:
         """
         UPDATE brands dst
         SET
-            phone = COALESCE(dst.phone, src.phone),
-            website = COALESCE(dst.website, src.website),
-            sales_notes = COALESCE(dst.sales_notes, src.sales_notes),
-            tech_stack = COALESCE(dst.tech_stack, src.tech_stack),
+            phone = COALESCE(NULLIF(dst.phone, ''), src.phone),
+            website = COALESCE(NULLIF(dst.website, ''), src.website),
+            email = COALESCE(NULLIF(dst.email, ''), src.email),
+            hotline = COALESCE(NULLIF(dst.hotline, ''), src.hotline),
+            facebook_url = COALESCE(NULLIF(dst.facebook_url, ''), src.facebook_url),
+            instagram_url = COALESCE(NULLIF(dst.instagram_url, ''), src.instagram_url),
+            tiktok_url = COALESCE(NULLIF(dst.tiktok_url, ''), src.tiktok_url),
+            zalo_oa_url = COALESCE(NULLIF(dst.zalo_oa_url, ''), src.zalo_oa_url),
+            company_name = COALESCE(NULLIF(dst.company_name, ''), src.company_name),
+            tax_code = COALESCE(NULLIF(dst.tax_code, ''), src.tax_code),
+            on_grabfood = COALESCE(dst.on_grabfood, FALSE) OR COALESCE(src.on_grabfood, FALSE),
+            grabfood_url = COALESCE(NULLIF(dst.grabfood_url, ''), src.grabfood_url),
+            grabfood_branches = GREATEST(COALESCE(dst.grabfood_branches, 0), COALESCE(src.grabfood_branches, 0)),
+            on_shopeefood = COALESCE(dst.on_shopeefood, FALSE) OR COALESCE(src.on_shopeefood, FALSE),
+            shopeefood_url = COALESCE(NULLIF(dst.shopeefood_url, ''), src.shopeefood_url),
+            shopeefood_branches = GREATEST(COALESCE(dst.shopeefood_branches, 0), COALESCE(src.shopeefood_branches, 0)),
+            delivery_checked_at = COALESCE(dst.delivery_checked_at, src.delivery_checked_at),
+            contacts_crawled_at = COALESCE(dst.contacts_crawled_at, src.contacts_crawled_at),
+            assigned_to_user_id = COALESCE(dst.assigned_to_user_id, src.assigned_to_user_id),
+            next_follow_up_at = LEAST(dst.next_follow_up_at, src.next_follow_up_at),
+            sales_status = CASE
+                WHEN dst.sales_status = 'won' OR src.sales_status = 'won' THEN 'won'
+                WHEN dst.sales_status = 'proposal' OR src.sales_status = 'proposal' THEN 'proposal'
+                WHEN dst.sales_status = 'demo' OR src.sales_status = 'demo' THEN 'demo'
+                WHEN dst.sales_status = 'contacted' OR src.sales_status = 'contacted' THEN 'contacted'
+                ELSE dst.sales_status
+            END,
+            sales_notes = CASE
+                WHEN NULLIF(dst.sales_notes, '') IS NULL THEN src.sales_notes
+                WHEN NULLIF(src.sales_notes, '') IS NULL OR dst.sales_notes = src.sales_notes THEN dst.sales_notes
+                ELSE dst.sales_notes || E'\n' || src.sales_notes
+            END,
+            tech_stack = COALESCE(NULLIF(dst.tech_stack, ''), src.tech_stack),
             chain_confidence = CASE
                 WHEN dst.chain_confidence = 'verified' OR src.chain_confidence = 'verified' THEN 'verified'
+                WHEN dst.chain_confidence = 'high' OR src.chain_confidence = 'high' THEN 'high'
                 ELSE dst.chain_confidence
-            END
+            END,
+            updated_at = NOW()
         FROM brands src
         WHERE dst.id = %s AND src.id = %s
         """,
@@ -706,6 +737,7 @@ WHITELIST_REAL_BRAND_KEYS = {
     "the local",
     "the kafe",
     "highlands coffee",
+    "phuc long",
     "phuc long coffee",
     "phuc long coffee tea",
     "trung nguyen legend",
@@ -991,4 +1023,293 @@ def reclassify_generic_chains(database_url: str = DATABASE_URL) -> Dict[str, int
         "demoted_to_low": demoted,
         "unassigned_noise": unassigned,
         "fixed_aliases": fixed_aliases,
+    }
+
+
+VARIANT_STRIP_PREFIXES = (
+    "nha hang chay ",
+    "nha hang nhat ban ",
+    "nha hang ",
+    "cua hang ",
+    "quan chay ",
+    "quan ",
+    "tiem banh mi ",
+    "tiem banh ",
+    "tiem tra sua ",
+    "tiem ca phe ",
+    "tiem ",
+    "tra sua ",
+    "ca phe ",
+    "cafe ",
+    "coffee ",
+    "bia hoi ha noi ",
+    "bia hoi ",
+    "bia ",
+    "bun dau mam tom ",
+    "bun dau ",
+    "banh mi ",
+    "com tam ",
+    "mi cay ",
+    "ga ran ",
+    "lau nuong ",
+    "lau ",
+)
+
+VARIANT_STRIP_SUFFIXES = (
+    " coffee tea house",
+    " coffee tea",
+    " tea coffee",
+    " coffee roasters",
+    " vietnamese restaurant",
+    " chinese restaurant",
+    " japanese dining",
+    " restaurant",
+    " vietnam",
+    " coffee",
+    " cafe",
+    " kiosk",
+    " express",
+    " premium",
+    " vn",
+)
+
+
+def canonical_variant_keys(normalized_name: str) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Returns (compact_core_key, sorted_token_key) for safe deduplication of brand spelling
+    and venue-prefix variants (e.g. 'tra sua yi he tang' / 'yihetang', 'bia hoi hai xom' /
+    'bia hai xom', 'kohaku ramen udon' / 'kohaku udon ramen', 'phuc long coffee' / 'phuc long kiosk').
+    Returns (None, None) if the core name is too short or generic to safely auto-merge.
+    """
+    s = " ".join(normalized_name.strip().lower().split())
+    if not s:
+        return None, None
+
+    # Strip up to 2 leading category prefixes (e.g. 'cua hang bun cha ...')
+    core = s
+    for _ in range(2):
+        changed = False
+        for pref in VARIANT_STRIP_PREFIXES:
+            if core.startswith(pref) and len(core) > len(pref) + 2:
+                cand = core[len(pref):].strip()
+                if cand and not is_generic_or_coincidental_name(cand):
+                    core = cand
+                    changed = True
+                    break
+        if not changed:
+            break
+
+    # Strip trailing generic venue suffixes if remaining core is still distinctive
+    for suf in VARIANT_STRIP_SUFFIXES:
+        if core.endswith(suf) and len(core) > len(suf) + 2:
+            cand = core[:-len(suf)].strip()
+            if cand and len(cand.replace(" ", "")) >= 4 and not is_generic_or_coincidental_name(cand):
+                core = cand
+                break
+
+    if is_generic_or_coincidental_name(core):
+        return None, None
+
+    compact = core.replace(" ", "")
+    if len(compact) < 4:
+        return None, None
+
+    toks = core.split()
+    sorted_key = " ".join(sorted(toks)) if len(toks) >= 2 else None
+    return compact, sorted_key
+
+
+def dedupe_brand_variants(database_url: str = DATABASE_URL) -> Dict[str, int]:
+    """
+    CRM-safe deduplication of duplicate brand variants among clean multi-branch chains (>= 2 branches).
+    Preserves all sales_status, sales_notes, assigned_to_user_id, next_follow_up_at, Grab/ShopeeFood,
+    Email, Hotline, Social, Company & MST fields via _merge_brand_into.
+    """
+    from .importer import _recompute_brand_enrichment
+
+    merged_variants = 0
+    merged_domains = 0
+    deduped_spatial = 0
+    affected_winners: set[int] = set()
+
+    with get_connection(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, normalized_name, display_name, branch_count, chain_confidence,
+                       phone, website, assigned_to_user_id, sales_status
+                FROM brands
+                WHERE branch_count >= 2
+                  AND chain_confidence NOT IN ('low', 'not_a_chain')
+                ORDER BY branch_count DESC, id ASC
+                """
+            )
+            rows = cur.fetchall()
+
+            def _winner_rank(r):
+                _bid, norm, _dname, bcnt, conf, phone, web, assigned, sstat = r
+                return (
+                    1 if conf == "verified" else 0,
+                    1 if sstat != "new" else 0,
+                    1 if assigned is not None else 0,
+                    bcnt,
+                    1 if (web and web.strip()) else 0,
+                    1 if (phone and phone.strip()) else 0,
+                    -len(norm),
+                )
+
+            deleted_ids: set[int] = set()
+
+            # Pass 1: Compact core key & sorted token-set permutation merge
+            by_compact: Dict[str, List[tuple]] = {}
+            by_sorted: Dict[str, List[tuple]] = {}
+            for r in rows:
+                compact, sorted_k = canonical_variant_keys(r[1])
+                if compact:
+                    by_compact.setdefault(compact, []).append(r)
+                if sorted_k:
+                    by_sorted.setdefault(sorted_k, []).append(r)
+
+            for group_map in (by_compact, by_sorted):
+                for _key, members in group_map.items():
+                    alive = [m for m in members if m[0] not in deleted_ids]
+                    if len(alive) < 2:
+                        continue
+                    alive.sort(key=_winner_rank, reverse=True)
+                    winner = alive[0]
+                    for loser in alive[1:]:
+                        _merge_brand_into(cur, loser[0], winner[0])
+                        deleted_ids.add(loser[0])
+                        affected_winners.add(winner[0])
+                        merged_variants += 1
+                        print(
+                            f"  ~ MERGED: '{loser[2]}' ({loser[3]}) -> '{winner[2]}' ({winner[3]})",
+                            flush=True,
+                        )
+
+            # Pass 2: Shared non-aggregator root domain + shared distinctive token (>= 4 chars)
+            cur.execute(
+                """
+                SELECT id, normalized_name, display_name, branch_count, chain_confidence,
+                       phone, website, assigned_to_user_id, sales_status
+                FROM brands
+                WHERE branch_count >= 2
+                  AND chain_confidence NOT IN ('low', 'not_a_chain')
+                  AND website IS NOT NULL AND website <> ''
+                ORDER BY branch_count DESC, id ASC
+                """
+            )
+            by_domain: Dict[str, List[tuple]] = {}
+            for r in cur.fetchall():
+                dom = _extract_root_domain(r[6] or "")
+                if not dom or any(agg in dom for agg in AGGREGATOR_DOMAINS):
+                    continue
+                by_domain.setdefault(dom, []).append(r)
+
+            for dom, members in by_domain.items():
+                if len(members) < 2:
+                    continue
+                members.sort(key=_winner_rank, reverse=True)
+                winner = members[0]
+                winner_tokens = {
+                    t for t in _meaningful_tokens(winner[1])
+                    if len(t) >= 4 and t not in COMMON_PERSON_OR_GENERIC_WORDS
+                }
+                if not winner_tokens:
+                    continue
+                for loser in members[1:]:
+                    if loser[0] in deleted_ids or loser[0] == winner[0]:
+                        continue
+                    loser_tokens = _meaningful_tokens(loser[1])
+                    if winner_tokens & loser_tokens:
+                        _merge_brand_into(cur, loser[0], winner[0])
+                        deleted_ids.add(loser[0])
+                        affected_winners.add(winner[0])
+                        merged_domains += 1
+                        print(
+                            f"  ~ DOMAIN MERGE ({dom}): '{loser[2]}' ({loser[3]}) -> '{winner[2]}' ({winner[3]})",
+                            flush=True,
+                        )
+
+            # Pass 3: Spatial dedupe (< 80m) + recompute aggregates on affected merged winners
+            if affected_winners:
+                winner_ids = sorted(affected_winners - deleted_ids)
+                if winner_ids:
+                    cur.execute(
+                        """
+                        SELECT brand_id, merchant_id, source, latitude, longitude, vote_count, phone, website, address
+                        FROM branches
+                        WHERE brand_id = ANY(%s)
+                          AND latitude IS NOT NULL AND longitude IS NOT NULL
+                        ORDER BY brand_id
+                        """,
+                        (winner_ids,),
+                    )
+                    by_brand: Dict[int, List[tuple]] = {}
+                    for row in cur.fetchall():
+                        by_brand.setdefault(row[0], []).append(row)
+                    removed_mids: List[str] = []
+                    for _bid, items in by_brand.items():
+                        items.sort(
+                            key=lambda x: (SOURCE_PRIORITY.get(x[2], 0), 1 if x[6] else 0, 1 if x[7] else 0, x[5] or 0),
+                            reverse=True,
+                        )
+                        kept: List[tuple] = []
+                        for cand in items:
+                            dup = False
+                            for k in kept:
+                                if abs(cand[3] - k[3]) <= 0.001 and abs(cand[4] - k[4]) <= 0.001:
+                                    if _haversine_meters(cand[3], cand[4], k[3], k[4]) <= 80.0:
+                                        dup = True
+                                        break
+                            if dup:
+                                removed_mids.append(cand[1])
+                            else:
+                                kept.append(cand)
+                    if removed_mids:
+                        cur.execute("DELETE FROM branches WHERE merchant_id = ANY(%s)", (removed_mids,))
+                        deduped_spatial = len(removed_mids)
+
+                    cur.execute(
+                        """
+                        UPDATE brands b
+                        SET
+                            branch_count = agg.branch_count,
+                            avg_rating = agg.avg_rating,
+                            total_votes = agg.total_votes,
+                            cuisines = agg.cuisines,
+                            cities = agg.cities,
+                            data_sources = agg.data_sources,
+                            updated_at = NOW()
+                        FROM (
+                            SELECT
+                                br.brand_id,
+                                COUNT(*)::INT AS branch_count,
+                                ROUND(AVG(br.rating)::NUMERIC, 2) AS avg_rating,
+                                COALESCE(SUM(br.vote_count), 0)::INT AS total_votes,
+                                COALESCE(
+                                    (SELECT ARRAY_AGG(DISTINCT c ORDER BY c) FROM branches br2, UNNEST(br2.cuisines) AS c WHERE br2.brand_id = br.brand_id),
+                                    '{}'::TEXT[]
+                                ) AS cuisines,
+                                COALESCE(
+                                    ARRAY_AGG(DISTINCT br.city ORDER BY br.city) FILTER (WHERE br.city IS NOT NULL AND br.city <> ''),
+                                    '{}'::TEXT[]
+                                ) AS cities,
+                                ARRAY_AGG(DISTINCT br.source ORDER BY br.source) AS data_sources
+                            FROM branches br
+                            WHERE br.brand_id = ANY(%s)
+                            GROUP BY br.brand_id
+                        ) agg
+                        WHERE b.id = agg.brand_id
+                        """,
+                        (winner_ids,),
+                    )
+                    _recompute_brand_enrichment(cur, brand_ids=winner_ids)
+        conn.commit()
+
+    return {
+        "merged_variants": merged_variants,
+        "merged_domains": merged_domains,
+        "deduped_spatial": deduped_spatial,
+        "winners_updated": len(affected_winners),
     }

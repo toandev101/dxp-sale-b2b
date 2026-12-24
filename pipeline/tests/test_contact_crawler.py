@@ -1,5 +1,25 @@
-from pipeline.src.cleanup import is_generic_or_coincidental_name
+from pipeline.src.cleanup import canonical_variant_keys, is_generic_or_coincidental_name
 from pipeline.src.contact_crawler import extract_contacts_from_html
+
+
+def test_canonical_variant_keys_merges_real_duplicates():
+    # Space/prefix variants collapse to identical compact core
+    assert canonical_variant_keys("yi he tang")[0] == canonical_variant_keys("yihetang")[0]
+    assert canonical_variant_keys("tra sua yi he tang")[0] == canonical_variant_keys("yi he tang")[0]
+    assert canonical_variant_keys("bia hoi hai xom")[0] == canonical_variant_keys("bia hai xom")[0]
+    assert (
+        canonical_variant_keys("bun dau mam tom mac van khoa")[0]
+        == canonical_variant_keys("bun dau mac van khoa")[0]
+    )
+    assert canonical_variant_keys("nha hang hatoyama")[0] == canonical_variant_keys("hatoyama")[0]
+    assert canonical_variant_keys("phuc long coffee")[0] == canonical_variant_keys("phuc long kiosk")[0]
+
+    # Token permutation variants collapse via sorted key
+    assert canonical_variant_keys("kohaku ramen udon")[1] == canonical_variant_keys("kohaku udon ramen")[1]
+
+    # Generic names return (None, None) so they never over-merge
+    assert canonical_variant_keys("quan bun bo") == (None, None)
+    assert canonical_variant_keys("tiem ca phe") == (None, None)
 
 
 def test_generic_noise_classifier_demotes_noise_and_keeps_real_chains():
