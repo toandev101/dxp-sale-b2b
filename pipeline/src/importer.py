@@ -48,6 +48,7 @@ def _recompute_brand_enrichment(
             SELECT
                 b.id, b.normalized_name, b.branch_count, b.avg_rating::FLOAT, b.total_votes,
                 b.website, b.phone, b.ordering_status, b.tech_stack, b.chain_confidence,
+                COALESCE(b.on_grabfood, FALSE) OR COALESCE(b.on_shopeefood, FALSE),
                 COALESCE(st.structured_branches, 0),
                 COALESCE(st.shared_contact, FALSE),
                 COALESCE(st.zero_vote_ratio, 0.0)
@@ -78,6 +79,7 @@ def _recompute_brand_enrichment(
             SELECT
                 b.id, b.normalized_name, b.branch_count, b.avg_rating::FLOAT, b.total_votes,
                 b.website, b.phone, b.ordering_status, b.tech_stack, b.chain_confidence,
+                COALESCE(b.on_grabfood, FALSE) OR COALESCE(b.on_shopeefood, FALSE),
                 COALESCE(st.structured_branches, 0),
                 COALESCE(st.shared_contact, FALSE),
                 COALESCE(st.zero_vote_ratio, 0.0)
@@ -100,11 +102,13 @@ def _recompute_brand_enrichment(
             """
         )
 
+    from .cleanup import is_generic_or_coincidental_name
+
     rows = cur.fetchall()
     update_batch = []
     for (
         brand_id, normalized_name, branch_count, avg_rating, total_votes,
-        website, phone, existing_ordering, tech_stack, existing_conf,
+        website, phone, existing_ordering, tech_stack, existing_conf, on_delivery_apps,
         structured_branches, shared_contact, zero_vote_ratio
     ) in rows:
         tier = classify_tier(branch_count)
@@ -122,6 +126,12 @@ def _recompute_brand_enrichment(
             existing_confidence=existing_conf,
             zero_vote_ratio=float(zero_vote_ratio or 0.0),
         )
+        if existing_conf not in ("verified", "not_a_chain") and (
+            is_generic_or_coincidental_name(normalized_name, website)
+            or normalized_name.startswith(("karaoke", "sieu thi"))
+            or normalized_name in ("tram sac", "tiec cuoi", "breakfast", "can tho")
+        ):
+            confidence = "low"
         lead_score = compute_lead_score(
             branch_count=branch_count,
             tier=tier,
@@ -129,6 +139,7 @@ def _recompute_brand_enrichment(
             phone=phone,
             avg_rating=avg_rating,
             total_votes=total_votes or 0,
+            on_delivery_apps=bool(on_delivery_apps),
         )
         update_batch.append((tier, ordering_status, confidence, lead_score, brand_id))
 
