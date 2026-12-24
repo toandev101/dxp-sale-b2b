@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import {
+  Building2,
   CheckCircle2,
   ExternalLink,
   Globe,
+  Mail,
   MapPin,
   Phone,
   Save,
@@ -185,6 +187,138 @@ export function BrandDetailDrawer({
             </div>
           ) : (
             <>
+              {/* Deep B2B Contact & Legal Entity Card */}
+              {brand &&
+                (brand.email ||
+                  brand.hotline ||
+                  brand.company_name ||
+                  brand.tax_code ||
+                  brand.facebook_url ||
+                  brand.instagram_url ||
+                  brand.tiktok_url ||
+                  brand.zalo_oa_url ||
+                  brand.on_grabfood ||
+                  brand.on_shopeefood) && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                      <Building2 className="h-3.5 w-3.5 text-emerald-600" />
+                      Thông tin B2B &amp; Pháp nhân (Tự động làm giàu)
+                    </h3>
+                    <div className="space-y-1.5 text-xs text-slate-700">
+                      {brand.company_name && (
+                        <div>
+                          <span className="text-slate-500">Công ty: </span>
+                          <span className="font-semibold text-slate-900">{brand.company_name}</span>
+                        </div>
+                      )}
+                      {brand.tax_code && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-500">Mã số thuế: </span>
+                          <span className="font-mono font-semibold text-slate-900">{brand.tax_code}</span>
+                          <a
+                            href={`https://masothue.com/Search/?q=${encodeURIComponent(brand.tax_code)}&type=auto`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            Tra người đại diện (CEO)
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
+                      {brand.email && (
+                        <div className="flex items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 text-amber-600" />
+                          <a
+                            href={`mailto:${brand.email}`}
+                            className="font-semibold text-amber-800 hover:underline"
+                          >
+                            {brand.email}
+                          </a>
+                        </div>
+                      )}
+                      {brand.hotline && (
+                        <div className="flex items-center gap-1.5">
+                          <Phone className="h-3.5 w-3.5 text-emerald-600" />
+                          <span className="text-slate-500">Hotline tổng đài:</span>
+                          <a
+                            href={`tel:${brand.hotline.replace(/\D/g, "")}`}
+                            className="font-semibold text-emerald-700 hover:underline"
+                          >
+                            {brand.hotline}
+                          </a>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {brand.facebook_url && (
+                          <a
+                            href={brand.facebook_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100"
+                          >
+                            Facebook Fanpage
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {brand.instagram_url && (
+                          <a
+                            href={brand.instagram_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-pink-50 px-2 py-0.5 text-[11px] font-semibold text-pink-700 ring-1 ring-pink-200 hover:bg-pink-100"
+                          >
+                            Instagram
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {brand.tiktok_url && (
+                          <a
+                            href={brand.tiktok_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-300"
+                          >
+                            TikTok
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {brand.zalo_oa_url && (
+                          <a
+                            href={brand.zalo_oa_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                          >
+                            Zalo OA
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {brand.on_grabfood && (
+                          <a
+                            href={brand.grabfood_url || "#"}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                          >
+                            GrabFood ({brand.grabfood_branches || 1}+)
+                          </a>
+                        )}
+                        {brand.on_shopeefood && (
+                          <a
+                            href={brand.shopeefood_url || "#"}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-orange-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-orange-600"
+                          >
+                            ShopeeFood ({brand.shopeefood_branches || 1}+)
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
               {/* B2B Sales CRM Panel for Opero Ordering */}
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
                 <div className="mb-3 flex items-center justify-between">

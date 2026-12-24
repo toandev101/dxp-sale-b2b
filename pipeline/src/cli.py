@@ -9,8 +9,9 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from .cleanup import clean_database
+from .cleanup import clean_database, is_generic_or_coincidental_name, reclassify_generic_chains
 from .config import DATABASE_URL, ROOT_DIR
+from .contact_crawler import crawl_brand_contacts
 from .geogrid import VIETNAM_CITIES, VIETNAM_REGIONS, generate_grid_cells
 from .google_places_connector import (
     CHAIN_KEYWORD_PRESETS,
@@ -202,55 +203,109 @@ def cmd_fetch_google_text(args: argparse.Namespace) -> None:
 
 
 def cmd_enrich_google_details(args: argparse.Namespace) -> None:
-    """Enrich phone, website, and rating via Place Details ONLY for qualifying chains (>= min_branches)."""
+    """
+    Enrich phone, website, and rating via Place Details ONLY for clean qualifying chains.
+    Checks up to --max-branches-per-brand Google Place branches per brand until BOTH phone
+    and website are found (recovers missing phones when branch #1 has no phone listed).
+    """
     import time
 
     db_url = _resolve_db_url(args.db)
-    extra_filter = (
-        "AND b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[] AND b.chain_confidence NOT IN ('not_a_chain', 'low')"
-        if args.key_hubs
-        else ""
-    )
+    filters = [
+        "b.branch_count >= %s",
+        "b.chain_confidence NOT IN ('not_a_chain', 'low')",
+    ]
+    if args.only_missing_phone:
+        filters.append("(b.phone IS NULL OR b.phone = '')")
+    else:
+        filters.append("(b.phone IS NULL OR b.phone = '' OR b.website IS NULL OR b.website = '')")
+
+    if args.key_hubs:
+        filters.append("b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]")
+    elif args.other_cities:
+        filters.append("NOT (b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[])")
+
+    where_sql = " AND ".join(filters)
+    max_per_brand = max(1, min(5, args.max_branches_per_brand))
 
     with get_connection(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 f"""
-                SELECT b.id, b.display_name, br.merchant_id
+                SELECT
+                    b.id,
+                    b.display_name,
+                    b.phone,
+                    b.website,
+                    ARRAY(
+                        SELECT br.merchant_id
+                        FROM branches br
+                        WHERE br.brand_id = b.id
+                          AND br.source = 'google_places'
+                        ORDER BY
+                            (br.phone IS NULL OR br.phone = '') DESC,
+                            br.vote_count DESC,
+                            br.updated_at ASC
+                        LIMIT %s
+                    ) AS merchant_ids
                 FROM brands b
-                JOIN LATERAL (
-                    SELECT merchant_id
-                    FROM branches
-                    WHERE brand_id = b.id AND source = 'google_places'
-                    ORDER BY updated_at DESC
-                    LIMIT 1
-                ) br ON TRUE
-                WHERE b.branch_count >= %s
-                  AND (b.phone IS NULL OR b.website IS NULL OR b.avg_rating IS NULL)
-                  {extra_filter}
+                WHERE {where_sql}
+                  AND EXISTS (
+                      SELECT 1 FROM branches br
+                      WHERE br.brand_id = b.id AND br.source = 'google_places'
+                  )
                 ORDER BY b.branch_count DESC, b.lead_score DESC
                 LIMIT %s
                 """,
-                (args.min_branches, args.max_brands),
+                (max_per_brand, args.min_branches, args.max_brands),
             )
             targets = cur.fetchall()
 
     print(
-        f"[Google Details ({args.db})] Enriching {len(targets)} qualifying chains (min_branches={args.min_branches}, key_hubs={args.key_hubs})...",
+        f"[Google Details ({args.db})] Enriching {len(targets)} clean chains "
+        f"(min_branches={args.min_branches}, max_per_brand={max_per_brand}, key_hubs={args.key_hubs}, other_cities={args.other_cities})...",
         flush=True,
     )
-    enriched = 0
-    for brand_id, display_name, merchant_id in targets:
-        try:
-            details = fetch_google_place_details(merchant_id, api_key=args.api_key)
-            phone = str(details.get("nationalPhoneNumber") or "").strip() or None
-            website = str(details.get("websiteUri") or "").strip() or None
-            rating = float(details["rating"]) if details.get("rating") is not None else None
-            votes = int(details.get("userRatingCount") or 0)
+    enriched_brands = 0
+    found_phones = 0
+    found_webs = 0
+    api_calls = 0
 
+    for idx, (brand_id, display_name, cur_phone, cur_web, merchant_ids) in enumerate(targets, 1):
+        best_phone = cur_phone or None
+        best_web = cur_web or None
+        best_rating = None
+        best_votes = 0
+        branch_updates = []
+
+        for merchant_id in (merchant_ids or []):
+            if best_phone and best_web:
+                break
+            try:
+                details = fetch_google_place_details(merchant_id, api_key=args.api_key)
+                api_calls += 1
+                phone = str(details.get("nationalPhoneNumber") or "").strip() or None
+                website = str(details.get("websiteUri") or "").strip() or None
+                rating = float(details["rating"]) if details.get("rating") is not None else None
+                votes = int(details.get("userRatingCount") or 0)
+
+                branch_updates.append((phone, website, rating, votes, merchant_id))
+                if not best_phone and phone:
+                    best_phone = phone
+                if not best_web and website:
+                    best_web = website
+                if best_rating is None and rating is not None:
+                    best_rating = rating
+                if votes > best_votes:
+                    best_votes = votes
+            except Exception as exc:
+                print(f"  ! {display_name} ({merchant_id}): {exc}", file=sys.stderr, flush=True)
+            time.sleep(0.12)
+
+        if branch_updates:
             with get_connection(db_url) as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
+                    cur.executemany(
                         """
                         UPDATE branches
                         SET
@@ -261,35 +316,157 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
                             updated_at = NOW()
                         WHERE merchant_id = %s
                         """,
-                        (phone, website, rating, votes, merchant_id),
+                        branch_updates,
                     )
                     cur.execute(
                         """
                         UPDATE brands
                         SET
-                            phone = COALESCE(%s, phone),
-                            website = COALESCE(%s, website),
+                            phone = COALESCE(NULLIF(phone, ''), %s),
+                            website = COALESCE(NULLIF(website, ''), %s),
                             avg_rating = COALESCE(avg_rating, %s),
                             total_votes = GREATEST(total_votes, %s),
                             updated_at = NOW()
                         WHERE id = %s
                         """,
-                        (phone, website, rating, votes, brand_id),
+                        (best_phone, best_web, best_rating, best_votes, brand_id),
                     )
                 conn.commit()
-            enriched += 1
-            print(f"  + {display_name}: phone={phone or '-'} | web={website or '-'} | rating={rating or '-'}", flush=True)
-        except Exception as exc:
-            print(f"  ! {display_name} ({merchant_id}): {exc}", file=sys.stderr, flush=True)
-        time.sleep(0.15)
+            enriched_brands += 1
+            if not cur_phone and best_phone:
+                found_phones += 1
+            if not cur_web and best_web:
+                found_webs += 1
+            if (not cur_phone and best_phone) or (not cur_web and best_web):
+                print(
+                    f"  + [{idx}/{len(targets)}] {display_name}: phone={best_phone or '-'} | web={best_web or '-'}",
+                    flush=True,
+                )
 
     enrich_all_brands(db_url)
-    print(f"[Google Details ({args.db})] Done. Enriched {enriched}/{len(targets)} chains and recomputed lead scores.", flush=True)
+    print(
+        f"[Google Details ({args.db})] Done: processed={enriched_brands}/{len(targets)}, "
+        f"new_phones={found_phones}, new_webs={found_webs}, api_calls={api_calls}.",
+        flush=True,
+    )
 
 
 def cmd_enrich_b2b(_args: argparse.Namespace) -> None:
     count = enrich_all_brands(DATABASE_URL)
     print(f"Recomputed B2B tier, ordering status, and lead score for {count} brands.")
+
+
+def cmd_clean_noise(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = reclassify_generic_chains(db_url)
+    print(
+        f"[Clean Noise ({args.db})] Demoted {res['demoted_to_low']} generic/coincidental brands to 'low', "
+        f"unassigned {res['unassigned_noise']} untouched noise leads, fixed {res['fixed_aliases']} aliases."
+    )
+
+
+def cmd_extract_contacts(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = crawl_brand_contacts(
+        min_branches=args.min_branches,
+        max_brands=args.max_brands,
+        workers=args.workers,
+        key_hubs=args.key_hubs,
+        only_uncrawled=not args.recrawl,
+        database_url=db_url,
+    )
+    print(
+        f"[Contact Crawler ({args.db})] Crawled {res['crawled']} sites: "
+        f"emails={res['emails']}, hotlines={res['hotlines']}, facebook={res['facebook']}, "
+        f"companies={res['companies']}, tax_codes={res['tax_codes']}."
+    )
+
+
+def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
+    """
+    Search Google Places Text Search for top distinctive 2-branch (S2) brands in HCM & HN
+    to discover missing branches and graduate hidden chains into Tier A (>= 3 branches).
+    """
+    db_url = _resolve_db_url(args.db)
+    city_filter = (
+        "AND cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]"
+        if args.key_hubs
+        else ""
+    )
+
+    with get_connection(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT id, display_name, normalized_name, website, cities
+                FROM brands
+                WHERE branch_count = 2
+                  AND chain_confidence NOT IN ('not_a_chain', 'low')
+                  {city_filter}
+                ORDER BY
+                    (website IS NOT NULL AND website <> '') DESC,
+                    (phone IS NOT NULL AND phone <> '') DESC,
+                    total_votes DESC,
+                    id ASC
+                LIMIT %s
+                """,
+                (args.max_brands * 3,),
+            )
+            candidates = cur.fetchall()
+
+    selected = []
+    for bid, dname, norm, web, cities in candidates:
+        if is_generic_or_coincidental_name(norm, web):
+            continue
+        # Require at least 4 chars so we don't search ambiguous tiny acronyms
+        if len(norm.replace(" ", "")) < 4:
+            continue
+        primary_city = (cities or ["TP. Hồ Chí Minh"])[0]
+        selected.append((bid, dname, primary_city))
+        if len(selected) >= args.max_brands:
+            break
+
+    if not selected:
+        print("[S2 Discovery] No clean S2 candidates found.", flush=True)
+        return
+
+    queries = [f"{dname} {city}" for _bid, dname, city in selected]
+    print(
+        f"[S2 Discovery ({args.db})] Checking {len(queries)} distinctive 2-branch brands via Google Text Search...",
+        flush=True,
+    )
+    branches = fetch_google_places_text(
+        queries=queries,
+        api_key=args.api_key,
+        max_pages=1,
+    )
+    res = import_branches(
+        branches,
+        source_name="google_text:s2_discovery",
+        database_url=db_url,
+    )
+
+    selected_ids = [bid for bid, _d, _c in selected]
+    with get_connection(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT display_name, branch_count
+                FROM brands
+                WHERE id = ANY(%s) AND branch_count >= 3
+                ORDER BY branch_count DESC
+                """,
+                (selected_ids,),
+            )
+            promoted = cur.fetchall()
+
+    print(
+        f"[S2 Discovery ({args.db})] Imported {res['upserted_branches']} branches; "
+        f"promoted {len(promoted)}/{len(selected)} S2 brands into Tier A (>= 3 branches)!",
+        flush=True,
+    )
+    for name, bcnt in promoted[:30]:
+        print(f"  ^ PROMOTED: {name} -> {bcnt} branches", flush=True)
 
 
 def cmd_clean_db(args: argparse.Namespace) -> None:
@@ -550,13 +727,36 @@ def main() -> None:
     p_gtext.add_argument("--api-key", default=None)
     p_gtext.set_defaults(func=cmd_fetch_google_text)
 
-    p_gdet = sub.add_parser("enrich-google-details", help="Enrich phone/website/rating ONLY for qualifying chains (>= 3 branches)")
+    p_gdet = sub.add_parser("enrich-google-details", help="Enrich phone/website/rating ONLY for clean qualifying chains (>= 3 branches)")
     p_gdet.add_argument("--min-branches", type=int, default=3)
     p_gdet.add_argument("--max-brands", type=int, default=150)
+    p_gdet.add_argument("--max-branches-per-brand", type=int, default=3, help="Check up to N Google Place branches per chain until phone & website are found")
     p_gdet.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
     p_gdet.add_argument("--key-hubs", action="store_true", help="Only enrich clean chains in TP.HCM & Ha Noi")
+    p_gdet.add_argument("--other-cities", action="store_true", help="Only enrich clean chains OUTSIDE TP.HCM & Ha Noi")
+    p_gdet.add_argument("--only-missing-phone", action="store_true", help="Only target chains missing a phone number")
     p_gdet.add_argument("--api-key", default=None)
     p_gdet.set_defaults(func=cmd_enrich_google_details)
+
+    p_cnoise = sub.add_parser("clean-noise", help="Demote remaining generic dish/venue/person-name noise chains to 'low'")
+    p_cnoise.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_cnoise.set_defaults(func=cmd_clean_noise)
+
+    p_contacts = sub.add_parser("extract-contacts", help="Deep-crawl brand websites for Email, Hotline, Facebook, Instagram, TikTok, Zalo OA, Company Name & Tax Code")
+    p_contacts.add_argument("--min-branches", type=int, default=3)
+    p_contacts.add_argument("--max-brands", type=int, default=500)
+    p_contacts.add_argument("--workers", type=int, default=16)
+    p_contacts.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_contacts.add_argument("--key-hubs", action="store_true")
+    p_contacts.add_argument("--recrawl", action="store_true")
+    p_contacts.set_defaults(func=cmd_extract_contacts)
+
+    p_s2 = sub.add_parser("discover-s2-chains", help="Check top distinctive 2-branch (S2) brands via Google Text Search to graduate hidden 3+ branch chains")
+    p_s2.add_argument("--max-brands", type=int, default=120)
+    p_s2.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_s2.add_argument("--key-hubs", action="store_true")
+    p_s2.add_argument("--api-key", default=None)
+    p_s2.set_defaults(func=cmd_discover_s2_chains)
 
     p_enrich = sub.add_parser("enrich-b2b", help="Recompute Tier A/B/C/S2/S1, Ordering Status, and Lead Score")
     p_enrich.set_defaults(func=cmd_enrich_b2b)

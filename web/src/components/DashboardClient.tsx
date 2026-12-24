@@ -17,6 +17,7 @@ import {
   Inbox,
   KeyRound,
   LogOut,
+  Mail,
   MapPin,
   MessageCircle,
   Phone,
@@ -1145,6 +1146,41 @@ export function DashboardClient() {
                                   </>
                                 )}
                               </button>
+                              {brand.email && (
+                                <a
+                                  href={`mailto:${brand.email}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+                                  title={`Gửi email: ${brand.email}`}
+                                >
+                                  <Mail className="h-3 w-3" />
+                                  {brand.email}
+                                </a>
+                              )}
+                              {brand.facebook_url && (
+                                <a
+                                  href={brand.facebook_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100"
+                                  title="Mở Facebook Fanpage"
+                                >
+                                  FB
+                                </a>
+                              )}
+                              {brand.tax_code && (
+                                <a
+                                  href={`https://masothue.com/Search/?q=${encodeURIComponent(brand.tax_code)}&type=auto`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
+                                  title={brand.company_name ? `${brand.company_name} — MST: ${brand.tax_code}` : `Tra MST ${brand.tax_code} (Tìm người đại diện pháp luật)`}
+                                >
+                                  MST: {brand.tax_code}
+                                </a>
+                              )}
                               {brand.website && (
                                 <a
                                   href={brand.website}

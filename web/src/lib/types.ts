@@ -40,6 +40,14 @@ export interface BrandRow {
   shopeefood_url: string | null;
   shopeefood_branches: number;
   delivery_checked_at: string | null;
+  email: string | null;
+  hotline: string | null;
+  facebook_url: string | null;
+  instagram_url: string | null;
+  tiktok_url: string | null;
+  zalo_oa_url: string | null;
+  company_name: string | null;
+  tax_code: string | null;
   data_sources: string[];
   updated_at: string;
 }

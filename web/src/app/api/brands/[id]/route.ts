@@ -53,6 +53,8 @@ export async function GET(
           b.on_grabfood, b.grabfood_url, b.grabfood_branches,
           b.on_shopeefood, b.shopeefood_url, b.shopeefood_branches,
           b.delivery_checked_at,
+          b.email, b.hotline, b.facebook_url, b.instagram_url, b.tiktok_url,
+          b.zalo_oa_url, b.company_name, b.tax_code,
           b.data_sources, b.updated_at
         FROM brands b
         LEFT JOIN users u ON u.id = b.assigned_to_user_id
@@ -220,6 +222,7 @@ export async function PATCH(
         TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
         on_grabfood, grabfood_url, grabfood_branches,
         on_shopeefood, shopeefood_url, shopeefood_branches, delivery_checked_at,
+        email, hotline, facebook_url, instagram_url, tiktok_url, zalo_oa_url, company_name, tax_code,
         data_sources, updated_at
       `,
       [

@@ -648,3 +648,344 @@ def clean_database(database_url: str = DATABASE_URL) -> Dict[str, int]:
         "deduped_spatial": deduped_spatial,
         "recomputed_brands": enriched,
     }
+
+
+GENERIC_DISH_AND_VENUE_TOKENS = {
+    "am", "an", "away", "bac", "bakery", "banh", "bao", "bar", "be", "beo", "bia", "bida",
+    "biet", "binh", "bistro", "bo", "bong", "bot", "bread", "buffet", "bun", "ca", "cafe",
+    "cake", "cam", "can", "cang", "canh", "canteen", "cao", "cay", "cha", "chan", "chanh",
+    "chao", "chay", "che", "chi", "chicken", "chien", "cho", "chuoi", "co", "coffee", "com",
+    "corner", "cua", "cuon", "da", "dac", "dan", "dau", "day", "de", "delivery", "dem", "di",
+    "dich", "diem", "dinh", "do", "doanh", "dong", "drink", "dua", "duc", "duong", "ech",
+    "ep", "fast", "flan", "food", "fried", "ga", "garden", "ghe", "gia", "giai", "gio",
+    "goi", "gon", "ha", "hai", "hang", "hap", "hat", "heo", "hieu", "ho", "hoa", "hoc",
+    "hoi", "hong", "hotpot", "house", "hu", "hue", "karaoke", "kem", "khat", "kho", "khoai",
+    "khot", "khuya", "kinh", "kitchen", "la", "lam", "lan", "lap", "lat", "lau", "leo", "lo",
+    "loc", "local", "lon", "long", "lounge", "luoc", "ma", "mai", "mam", "mang", "me", "met",
+    "mi", "mia", "mien", "milk", "mo", "moc", "mon", "muc", "muoi", "my", "nam", "nanh",
+    "ne", "nem", "ngan", "ngon", "ngot", "nha", "nhat", "nhau", "nhanh", "noi", "nong",
+    "noodle", "nuoc", "nuong", "oc", "online", "ot", "pate", "pha", "phan", "phe", "pho",
+    "phong", "pia", "pizza", "pub", "qua", "quan", "quang", "quay", "que", "rau", "restaurant",
+    "rice", "rieng", "rieu", "ro", "sa", "sach", "sai", "san", "sang", "sau", "seafood",
+    "shop", "sinh", "song", "sot", "soup", "steak", "store", "street", "su", "sua", "sui",
+    "sun", "suon", "sup", "ta", "take", "tam", "tap", "tay", "te", "tea", "thang", "thanh",
+    "thap", "thao", "thien", "thiet", "thit", "thu", "thuc", "thui", "tiem", "tieu", "tin",
+    "to", "toi", "trai", "tra", "tram", "trang", "tre", "tri", "tron", "trung", "truyen",
+    "tuoi", "u", "uon", "van", "vat", "ve", "vien", "vit", "vong", "vu", "vua", "vuon",
+    "xao", "xe", "xeo", "xien", "xiu", "xoi", "xu", "xua", "xuc", "xich", "xuyen", "y",
+    "han", "quoc", "nhat", "ban", "dai", "loan", "thai", "lan", "phap", "my", "duc",
+    "cap", "do", "hong", "kong", "singapore", "viet", "bbq", "goi", "cuon", "nang", "nong",
+}
+
+COMMON_PERSON_OR_GENERIC_WORDS = {
+    "an", "anh", "ba", "bao", "be", "bin", "binh", "bon", "bong", "bui", "cat", "chau",
+    "chi", "chill", "co", "coco", "cuong", "dat", "diamond", "diem", "dung", "duong",
+    "duyen", "em", "family", "gau", "gia", "goc", "gold", "green", "ha", "hai", "han",
+    "hana", "hanh", "hanoi", "heaven", "hen", "hien", "hieu", "hihi", "hoa", "hoai",
+    "hoang", "hoi", "home", "hong", "hung", "huong", "huy", "huyen", "joy", "khanh",
+    "kieu", "kim", "la", "lam", "lan", "lang", "lee", "like", "linh", "lion", "loan",
+    "long", "ly", "mai", "may", "me", "meo", "min", "minh", "mint", "moc", "moon", "my",
+    "nam", "nang", "nga", "ngan", "ngo", "ngoc", "ngon", "nguyen", "nha", "nhi", "nhien",
+    "nho", "nhu", "nhung", "oanh", "ong", "phat", "pho", "phuc", "phuong", "quang", "que",
+    "quynh", "ruby", "saigon", "sakura", "sam", "sang", "sao", "seoul", "sky", "smile",
+    "son", "song", "sun", "sunny", "susu", "tai", "tam", "tan", "thang", "thanh", "thao",
+    "thien", "thinh", "thoi", "thu", "thuan", "thuy", "tien", "tigon", "time", "tin",
+    "toan", "tom", "tram", "tran", "trang", "tri", "trinh", "truc", "trung", "tu", "tuan",
+    "tung", "tuyen", "tuyet", "ty", "ut", "uy", "van", "viet", "vinh", "vu", "vy", "win",
+    "xanh", "xinh", "xoai", "xua", "xuan", "yen", "yummy", "bang", "sung", "cam", "dao",
+    "sen", "truc", "mai", "cuc", "phuong", "suong", "mua", "gio", "may", "nui", "bien",
+    "rung", "doi", "cay", "hoa", "la", "co", "nha", "pho", "goc", "hem", "cho", "lang",
+    "nha", "cua", "va", "nay", "toi", "ban", "em", "chi", "co", "chu", "bac", "di", "me",
+}
+
+WHITELIST_REAL_BRAND_KEYS = {
+    "the coffee house",
+    "fresh garden",
+    "the pizza company",
+    "the running bean",
+    "the local",
+    "the kafe",
+    "highlands coffee",
+    "phuc long coffee",
+    "phuc long coffee tea",
+    "trung nguyen legend",
+    "trung nguyen e coffee",
+    "trung nguyen coffee",
+    "cong ca phe",
+    "katinat coffee tea house",
+    "katinat",
+    "milano coffee",
+    "passio coffee",
+    "aha cafe",
+    "viva star",
+    "viva star coffee",
+    "napoli coffee",
+    "thuc coffee",
+    "kai coffee",
+    "three o clock",
+    "wayne s coffee",
+    "waynes coffee",
+    "twitter beans coffee",
+    "bami bread",
+    "banh mi huynh hoa",
+    "banh mi ma hai",
+    "banh mi oi",
+    "banh bao tho phat",
+    "minibao tho phat",
+    "givral bakery",
+    "dong tien bakery",
+    "anh quan bakery",
+    "dai phat bakery",
+    "mi cay seoul",
+    "mi cay sasin",
+    "ga ran fkt",
+    "com tam phuc loc tho",
+    "com ngon siba",
+    "com tam moc",
+    "suon muoi",
+    "bun cha sinh tu",
+    "banh trang hoang beo",
+    "hong ky mi gia",
+    "som tum thai",
+    "basta hiro",
+    "gyu shige",
+    "crystal jade kitchen",
+    "chang",
+    "tocotoco",
+    "lotteria",
+    "jollibee",
+    "popeyes",
+    "dookki",
+    "bornga",
+    "sukiya",
+    "manwah",
+    "haidilao",
+    "kafa",
+    "pozaa",
+    "pozaa tea",
+    "bingxue",
+    "miutea",
+    "bobapop",
+    "papparoti",
+    "laboong",
+    "origato",
+    "mokchang",
+    "sense tea",
+    "since tea",
+    "koi the",
+    "yu tang",
+    "hot cold",
+    "gongfu chicken",
+    "don chicken",
+    "texas chicken",
+    "gogi house",
+    "king bbq",
+    "kichi kichi",
+    "dominos pizza",
+    "pizza 4p s",
+    "pizza 4ps",
+    "starbucks coffee",
+    "dairy queen",
+    "swensens",
+    "chewy junior",
+    "cing hu tang",
+    "yi he tang",
+    "rosier fresh tea coffee",
+    "tra chanh bui pho",
+    "tra sua sunday basic",
+    "tra sua tutimi",
+    "goofoo gelato",
+    "kom phe cha",
+    "phe xiu",
+    "hugo bbq",
+    "salmon kat",
+    "1mm bbq",
+    "sushi kei",
+    "spicy box",
+    "hotpot story",
+    "kem trang tien",
+    "oc dao",
+    "lau bo giao si",
+    "truyen thuyet champong",
+    "ganh hao",
+    "long wang",
+}
+
+SOCIAL_HOST_HINTS = (
+    "facebook.com",
+    "fb.com",
+    "instagram.com",
+    "tiktok.com",
+    "zalo.me",
+    "shopeefood.vn",
+    "shopee.vn",
+    "grab.com",
+    "google.com",
+)
+
+
+def _has_matching_brand_domain(normalized_name: str, website: Optional[str]) -> bool:
+    if not website or not website.strip():
+        return False
+    low = website.strip().lower()
+    if any(sh in low for sh in SOCIAL_HOST_HINTS):
+        return False
+    from urllib.parse import urlparse
+
+    url = low if low.startswith(("http://", "https://")) else f"https://{low}"
+    host = (urlparse(url).netloc or "").replace("www.", "")
+    host_base = host.split(".")[0]
+    tokens = [t for t in normalized_name.split() if len(t) >= 3]
+    if not host_base or not tokens:
+        return False
+    compact = "".join(normalized_name.split())
+    if len(compact) >= 4 and (compact in host_base or host_base in compact):
+        return True
+    # Only count domain match if a NON-generic token appears in the domain
+    non_generic = [
+        t for t in tokens
+        if t not in GENERIC_DISH_AND_VENUE_TOKENS and t not in COMMON_PERSON_OR_GENERIC_WORDS
+    ]
+    return any(t in host_base for t in non_generic)
+
+
+def is_generic_or_coincidental_name(
+    normalized_name: str,
+    website: Optional[str] = None,
+) -> bool:
+    """
+    Returns True when a grouped brand name is clearly a generic dish/venue description
+    (e.g. 'lo banh mi', 'quan bun bo', 'tiem an vat', 'chao dinh duong') or a common
+    Vietnamese person/coincidental name ('thanh', 'thuy linh', 'minh anh', 'co ba')
+    without a matching custom brand domain.
+    """
+    key = " ".join(normalized_name.strip().lower().split())
+    if not key:
+        return True
+    if key in WHITELIST_REAL_BRAND_KEYS:
+        return False
+    if _has_matching_brand_domain(key, website):
+        return False
+    if key in GENERIC_NON_BRAND_KEYS:
+        return True
+
+    tokens = key.split()
+    if len(tokens) == 1:
+        tok = tokens[0]
+        if len(tok) <= 2:
+            return True
+        if tok in GENERIC_DISH_AND_VENUE_TOKENS or tok in COMMON_PERSON_OR_GENERIC_WORDS:
+            return True
+        return False
+
+    # Pure dish / venue description (all tokens are generic food/venue words)
+    if all(t in GENERIC_DISH_AND_VENUE_TOKENS for t in tokens):
+        return True
+
+    # Pure common Vietnamese person name / coincidental words (2-3 words, e.g. 'thuy linh', 'co ba', 'cay bang')
+    if len(tokens) <= 3 and all(t in COMMON_PERSON_OR_GENERIC_WORDS for t in tokens):
+        return True
+
+    # Generic venue + single common person/place word (e.g. 'quan nga', 'ca phe moc', 'nha hang mai', 'com tam thao')
+    non_venue = [t for t in tokens if t not in GENERIC_DISH_AND_VENUE_TOKENS]
+    if non_venue and len(non_venue) <= 2 and all(t in COMMON_PERSON_OR_GENERIC_WORDS for t in non_venue):
+        return True
+
+    return False
+
+
+def reclassify_generic_chains(database_url: str = DATABASE_URL) -> Dict[str, int]:
+    """
+    Non-destructively demote generic dish/venue/person-name noise in brands (branch_count >= 3)
+    to chain_confidence = 'low' so CRM default views show genuine F&B chains.
+    Never modifies rows manually marked 'verified' or 'not_a_chain', and never unassigns
+    leads where Sales has already started working (sales_status != 'new').
+    Also fixes known split-brand aliases such as 'Trung Nguyên E' -> 'Trung Nguyên E-Coffee'.
+    """
+    demoted = 0
+    unassigned = 0
+    fixed_aliases = 0
+
+    with get_connection(database_url) as conn:
+        with conn.cursor() as cur:
+            # 1. Fix 'trung nguyen e' -> 'Trung Nguyên E-Coffee'
+            cur.execute(
+                "SELECT id FROM brands WHERE normalized_name = 'trung nguyen e' LIMIT 1"
+            )
+            tn_old = cur.fetchone()
+            if tn_old:
+                old_id = tn_old[0]
+                cur.execute(
+                    "SELECT id FROM brands WHERE normalized_name = 'trung nguyen e coffee' LIMIT 1"
+                )
+                tn_target = cur.fetchone()
+                if tn_target:
+                    _merge_brand_into(cur, old_id, tn_target[0])
+                    cur.execute(
+                        """
+                        UPDATE brands
+                        SET branch_count = (SELECT COUNT(*)::INT FROM branches WHERE brand_id = %s),
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (tn_target[0], tn_target[0]),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        UPDATE brands
+                        SET normalized_name = 'trung nguyen e coffee',
+                            display_name = 'Trung Nguyên E-Coffee',
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (old_id,),
+                    )
+                fixed_aliases += 1
+
+            # 2. Audit all active chains (>= 3 branches) not manually locked
+            cur.execute(
+                """
+                SELECT id, normalized_name, website, assigned_to_user_id, sales_status
+                FROM brands
+                WHERE branch_count >= 3
+                  AND chain_confidence IN ('high', 'medium')
+                """
+            )
+            demote_ids: List[int] = []
+            unassign_ids: List[int] = []
+            for bid, norm, web, assigned_uid, s_status in cur.fetchall():
+                if is_generic_or_coincidental_name(norm, web):
+                    demote_ids.append(bid)
+                    if assigned_uid is not None and s_status == "new":
+                        unassign_ids.append(bid)
+
+            if demote_ids:
+                cur.execute(
+                    """
+                    UPDATE brands
+                    SET chain_confidence = 'low', updated_at = NOW()
+                    WHERE id = ANY(%s)
+                    """,
+                    (demote_ids,),
+                )
+                demoted = len(demote_ids)
+
+            if unassign_ids:
+                cur.execute(
+                    """
+                    UPDATE brands
+                    SET assigned_to_user_id = NULL, updated_at = NOW()
+                    WHERE id = ANY(%s) AND sales_status = 'new'
+                    """,
+                    (unassign_ids,),
+                )
+                unassigned = len(unassign_ids)
+
+        conn.commit()
+
+    return {
+        "demoted_to_low": demoted,
+        "unassigned_noise": unassigned,
+        "fixed_aliases": fixed_aliases,
+    }
