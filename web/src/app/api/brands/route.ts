@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     if (q) {
       conditions.push(
-        `(b.display_name ILIKE $${idx} OR b.normalized_name ILIKE $${idx} OR COALESCE(b.phone, '') ILIKE $${idx} OR COALESCE(b.email, '') ILIKE $${idx} OR COALESCE(b.company_name, '') ILIKE $${idx} OR COALESCE(b.tax_code, '') ILIKE $${idx} OR COALESCE(b.website, '') ILIKE $${idx} OR array_to_string(b.cuisines, ' ') ILIKE $${idx} OR array_to_string(b.cities, ' ') ILIKE $${idx})`
+        `(b.display_name ILIKE $${idx} OR b.normalized_name ILIKE $${idx} OR COALESCE(b.phone, '') ILIKE $${idx} OR COALESCE(b.email, '') ILIKE $${idx} OR COALESCE(b.company_name, '') ILIKE $${idx} OR COALESCE(b.tax_code, '') ILIKE $${idx} OR COALESCE(b.legal_representative, '') ILIKE $${idx} OR COALESCE(b.website, '') ILIKE $${idx} OR array_to_string(b.cuisines, ' ') ILIKE $${idx} OR array_to_string(b.cities, ' ') ILIKE $${idx})`
       );
       values.push(`%${q}%`);
       idx++;
@@ -195,6 +195,8 @@ export async function GET(request: NextRequest) {
             b.zalo_oa_url,
             b.company_name,
             b.tax_code,
+            b.legal_representative,
+            b.hq_address,
             b.data_sources,
             b.updated_at
           FROM brands b

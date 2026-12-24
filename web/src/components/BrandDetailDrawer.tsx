@@ -193,6 +193,8 @@ export function BrandDetailDrawer({
                   brand.hotline ||
                   brand.company_name ||
                   brand.tax_code ||
+                  brand.legal_representative ||
+                  brand.hq_address ||
                   brand.facebook_url ||
                   brand.instagram_url ||
                   brand.tiktok_url ||
@@ -209,6 +211,20 @@ export function BrandDetailDrawer({
                         <div>
                           <span className="text-slate-500">Công ty: </span>
                           <span className="font-semibold text-slate-900">{brand.company_name}</span>
+                        </div>
+                      )}
+                      {brand.legal_representative && (
+                        <div>
+                          <span className="text-slate-500">Đại diện pháp luật (CEO): </span>
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-bold text-emerald-900">
+                            {brand.legal_representative}
+                          </span>
+                        </div>
+                      )}
+                      {brand.hq_address && (
+                        <div>
+                          <span className="text-slate-500">Trụ sở công ty: </span>
+                          <span className="text-slate-700">{brand.hq_address}</span>
                         </div>
                       )}
                       {brand.tax_code && (

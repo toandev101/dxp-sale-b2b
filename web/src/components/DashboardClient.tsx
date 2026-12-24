@@ -1169,6 +1169,14 @@ export function DashboardClient() {
                                   FB
                                 </a>
                               )}
+                              {brand.legal_representative && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                                  title={brand.company_name ? `${brand.legal_representative} — ${brand.company_name}` : `Người đại diện pháp luật: ${brand.legal_representative}`}
+                                >
+                                  CEO: {brand.legal_representative}
+                                </span>
+                              )}
                               {brand.tax_code && (
                                 <a
                                   href={`https://masothue.com/Search/?q=${encodeURIComponent(brand.tax_code)}&type=auto`}

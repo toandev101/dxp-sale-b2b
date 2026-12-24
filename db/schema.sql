@@ -36,8 +36,11 @@ CREATE TABLE IF NOT EXISTS brands (
     zalo_oa_url TEXT,
     company_name TEXT,
     tax_code TEXT,
+    legal_representative TEXT,
+    hq_address TEXT,
     contacts_crawled_at TIMESTAMPTZ,
     s2_checked_at TIMESTAMPTZ,
+    social_mst_checked_at TIMESTAMPTZ,
     data_sources TEXT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

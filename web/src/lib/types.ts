@@ -48,6 +48,8 @@ export interface BrandRow {
   zalo_oa_url: string | null;
   company_name: string | null;
   tax_code: string | null;
+  legal_representative: string | null;
+  hq_address: string | null;
   data_sources: string[];
   updated_at: string;
 }

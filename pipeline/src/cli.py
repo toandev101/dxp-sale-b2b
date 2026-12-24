@@ -45,6 +45,7 @@ from .importer import (
 )
 from .osm_connector import fetch_osm_city
 from .delivery_apps_checker import check_delivery_apps_for_brands
+from .legal_enricher import enrich_legal_from_vietqr, enrich_social_and_ceo_serper
 from .website_scanner import scan_brand_websites
 
 
@@ -546,6 +547,30 @@ def cmd_scan_websites(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_enrich_legal_vietqr(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = enrich_legal_from_vietqr(database_url=db_url, max_brands=args.max_brands)
+    print(f"[VietQR Legal ({args.db})] Checked {res['checked']} MSTs, updated {res['updated']} companies/HQs.")
+
+
+def cmd_enrich_social_ceo(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = enrich_social_and_ceo_serper(
+        min_branches=args.min_branches,
+        max_brands=args.max_brands,
+        workers=args.workers,
+        mode=args.mode,
+        key_hubs=args.key_hubs,
+        api_key=args.api_key,
+        database_url=db_url,
+    )
+    print(
+        f"[Social/CEO ({args.db}, mode={args.mode})] Checked={res['checked']}, "
+        f"ceos={res['ceos']}, msts={res['msts']}, facebooks={res['facebooks']}, "
+        f"queries_used={res['queries_used']}, errors={res['errors']}."
+    )
+
+
 def cmd_check_delivery_apps(args: argparse.Namespace) -> None:
     db_url = _resolve_db_url(args.db)
     res = check_delivery_apps_for_brands(
@@ -840,6 +865,21 @@ def main() -> None:
     p_deliv.add_argument("--recheck", action="store_true", help="Re-check brands that already have delivery_checked_at")
     p_deliv.add_argument("--api-key", default=None, help="Override SERPER_API_KEY from .env")
     p_deliv.set_defaults(func=cmd_check_delivery_apps)
+
+    p_vq = sub.add_parser("enrich-legal-vietqr", help="Enrich official company name & HQ address from free VietQR Cục Thuế API using MST")
+    p_vq.add_argument("--db", choices=["local", "neon"], default="local")
+    p_vq.add_argument("--max-brands", type=int, default=200)
+    p_vq.set_defaults(func=cmd_enrich_legal_vietqr)
+
+    p_ceo = sub.add_parser("enrich-social-ceo", help="Enrich Legal Representative (CEO), MST, Company & Facebook Fanpage via Serper + VietQR")
+    p_ceo.add_argument("--min-branches", type=int, default=3)
+    p_ceo.add_argument("--max-brands", type=int, default=200)
+    p_ceo.add_argument("--workers", type=int, default=5)
+    p_ceo.add_argument("--mode", choices=["ceo_only", "full"], default="ceo_only")
+    p_ceo.add_argument("--db", choices=["local", "neon"], default="local")
+    p_ceo.add_argument("--key-hubs", action="store_true")
+    p_ceo.add_argument("--api-key", default=None)
+    p_ceo.set_defaults(func=cmd_enrich_social_ceo)
 
     p_assign = sub.add_parser("auto-assign-leads", help="Auto-assign top unassigned HCM/HN chains with phone to sales reps")
     p_assign.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
