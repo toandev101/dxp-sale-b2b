@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
     const salesStatus = (searchParams.get("salesStatus") || "").trim();
     const confidence = (searchParams.get("confidence") || "active").trim();
     const assignedTo = (searchParams.get("assignedTo") || "").trim();
+    const followUp = (searchParams.get("followUp") || "").trim();
     const sortByKey = searchParams.get("sortBy") || "branch_count";
     const sortBy = ALLOWED_SORT_FIELDS[sortByKey] || "branch_count";
     const sortDir = searchParams.get("sortDir") === "asc" ? "ASC" : "DESC";
@@ -87,6 +88,18 @@ export async function GET(request: NextRequest) {
       idx++;
     }
 
+    if (followUp === "due") {
+      conditions.push(
+        `b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at <= CURRENT_DATE AND b.sales_status NOT IN ('won', 'lost')`
+      );
+    } else if (followUp === "overdue") {
+      conditions.push(
+        `b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at < CURRENT_DATE AND b.sales_status NOT IN ('won', 'lost')`
+      );
+    } else if (followUp === "scheduled") {
+      conditions.push(`b.next_follow_up_at IS NOT NULL`);
+    }
+
     if (confidence === "high_only") {
       conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
@@ -101,7 +114,7 @@ export async function GET(request: NextRequest) {
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
-    const [brandsRes, summaryRes, filtersRes, salesRepsRes, byCityRes, byTierRes, byCuisineRes] =
+    const [brandsRes, summaryRes, filtersRes, salesRepsRes, salesKpiRes, byCityRes, byTierRes, byCuisineRes] =
       await Promise.all([
         pool.query(
           `
@@ -127,6 +140,7 @@ export async function GET(request: NextRequest) {
             b.assigned_to_user_id,
             u.full_name AS assigned_to_name,
             u.email AS assigned_to_email,
+            TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
             b.data_sources,
             b.updated_at
           FROM brands b
@@ -166,6 +180,29 @@ export async function GET(request: NextRequest) {
         ),
         pool.query(
           `SELECT id, email, full_name, role FROM users WHERE is_active = TRUE ORDER BY id ASC`
+        ),
+        pool.query(
+          `
+          SELECT
+            u.id AS user_id,
+            COALESCE(NULLIF(u.full_name, ''), u.email) AS name,
+            u.email,
+            COUNT(b.id)::INT AS assigned,
+            COUNT(b.id) FILTER (WHERE b.sales_status IN ('contacted', 'demo', 'proposal', 'won'))::INT AS contacted,
+            COUNT(b.id) FILTER (WHERE b.sales_status IN ('demo', 'proposal', 'won'))::INT AS demo,
+            COUNT(b.id) FILTER (WHERE b.sales_status = 'proposal')::INT AS proposal,
+            COUNT(b.id) FILTER (WHERE b.sales_status = 'won')::INT AS won,
+            COUNT(b.id) FILTER (
+              WHERE b.next_follow_up_at IS NOT NULL
+                AND b.next_follow_up_at <= CURRENT_DATE
+                AND b.sales_status NOT IN ('won', 'lost')
+            )::INT AS due_today
+          FROM users u
+          LEFT JOIN brands b ON b.assigned_to_user_id = u.id
+          WHERE u.is_active = TRUE
+          GROUP BY u.id, u.full_name, u.email
+          ORDER BY u.id ASC
+          `
         ),
         pool.query(
           `
@@ -234,6 +271,17 @@ export async function GET(request: NextRequest) {
         })),
         byCuisine: byCuisineRes.rows,
       },
+      salesKpi: salesKpiRes.rows.map((r) => ({
+        userId: r.user_id,
+        name: r.name,
+        email: r.email,
+        assigned: r.assigned ?? 0,
+        contacted: r.contacted ?? 0,
+        demo: r.demo ?? 0,
+        proposal: r.proposal ?? 0,
+        won: r.won ?? 0,
+        dueToday: r.due_today ?? 0,
+      })),
       filters: {
         cities: f.cities || [],
         cuisines: f.cuisines || [],

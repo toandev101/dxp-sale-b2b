@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS brands (
     ordering_status TEXT NOT NULL DEFAULT 'unknown',
     sales_status TEXT NOT NULL DEFAULT 'new',
     sales_notes TEXT,
+    assigned_to_user_id INTEGER,
+    next_follow_up_at DATE,
     data_sources TEXT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

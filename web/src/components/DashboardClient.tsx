@@ -6,6 +6,7 @@ import {
   Ban,
   BarChart3,
   Building2,
+  Calendar,
   Check,
   ChevronRight,
   Download,
@@ -14,6 +15,8 @@ import {
   Inbox,
   KeyRound,
   LogOut,
+  MapPin,
+  MessageCircle,
   Phone,
   RefreshCw,
   Search,
@@ -98,6 +101,7 @@ export function DashboardClient() {
   const [salesStatus, setSalesStatus] = useState("");
   const [confidence, setConfidence] = useState("active");
   const [assignedTo, setAssignedTo] = useState("");
+  const [followUp, setFollowUp] = useState("");
   const [sortBy, setSortBy] = useState<SortField>("lead_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -156,6 +160,7 @@ export function DashboardClient() {
       if (salesStatus) params.set("salesStatus", salesStatus);
       if (confidence) params.set("confidence", confidence);
       if (assignedTo) params.set("assignedTo", assignedTo);
+      if (followUp) params.set("followUp", followUp);
 
       const res = await fetch(`/api/brands?${params.toString()}`);
       const json = await res.json();
@@ -168,7 +173,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence, assignedTo]);
+  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence, assignedTo, followUp]);
 
   useEffect(() => {
     fetchBrands();
@@ -279,6 +284,35 @@ export function DashboardClient() {
     }
   };
 
+  const handleQuickFollowUp = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    brandId: number
+  ) => {
+    e.stopPropagation();
+    const nextDate = e.target.value || null;
+    try {
+      const res = await fetch(`/api/brands/${brandId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ next_follow_up_at: nextDate }),
+      });
+      if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                brands: prev.brands.map((b) =>
+                  b.id === brandId ? { ...b, next_follow_up_at: nextDate } : b
+                ),
+              }
+            : prev
+        );
+      }
+    } catch {
+      // Ignore transient UI error
+    }
+  };
+
   const handleExportCsv = () => {
     const params = new URLSearchParams({
       minBranches: String(minBranches),
@@ -289,7 +323,19 @@ export function DashboardClient() {
     if (tier) params.set("tier", tier);
     if (salesStatus) params.set("salesStatus", salesStatus);
     if (assignedTo) params.set("assignedTo", assignedTo);
+    if (followUp) params.set("followUp", followUp);
     window.location.href = `/api/export?${params.toString()}`;
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const normalizePhoneDigits = (raw: string | null) => {
+    if (!raw) return "";
+    const digits = raw.replace(/\D/g, "");
+    if (digits.startsWith("84") && digits.length >= 11) {
+      return "0" + digits.slice(2);
+    }
+    return digits;
   };
 
   const summary = data?.summary;
@@ -524,6 +570,76 @@ export function DashboardClient() {
           />
         )}
 
+        {/* Mini KPI đội Sale */}
+        {data?.salesKpi && data.salesKpi.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <Users className="h-4 w-4 text-emerald-600" />
+                <span>KPI Đội Sale (Click vào từng Sale để lọc Lead)</span>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                Theo dõi tiến độ gọi &amp; lịch hẹn thực tế
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {data.salesKpi.map((rep) => {
+                const isSelected = assignedTo === String(rep.userId);
+                return (
+                  <button
+                    key={rep.userId}
+                    type="button"
+                    onClick={() =>
+                      setAssignedTo((prev) =>
+                        prev === String(rep.userId) ? "" : String(rep.userId)
+                      )
+                    }
+                    className={`flex flex-col gap-2 rounded-xl border p-3 text-left transition ${
+                      isSelected
+                        ? "border-sky-500 bg-sky-50/70 ring-1 ring-sky-200"
+                        : "border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-slate-900">
+                          {rep.name}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-500">
+                          {rep.email}
+                        </div>
+                      </div>
+                      {rep.dueToday > 0 && (
+                        <span className="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                          {rep.dueToday} cần gọi
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+                      <div className="rounded-lg bg-white px-1.5 py-1 ring-1 ring-slate-200/70">
+                        <div className="font-bold text-slate-900">{rep.assigned}</div>
+                        <div className="text-[10px] text-slate-400">Được giao</div>
+                      </div>
+                      <div className="rounded-lg bg-white px-1.5 py-1 ring-1 ring-slate-200/70">
+                        <div className="font-bold text-sky-700">{rep.contacted}</div>
+                        <div className="text-[10px] text-slate-400">Đã gọi</div>
+                      </div>
+                      <div className="rounded-lg bg-white px-1.5 py-1 ring-1 ring-slate-200/70">
+                        <div className="font-bold text-amber-600">{rep.demo}</div>
+                        <div className="text-[10px] text-slate-400">Hẹn Demo</div>
+                      </div>
+                      <div className="rounded-lg bg-white px-1.5 py-1 ring-1 ring-slate-200/70">
+                        <div className="font-bold text-emerald-700">{rep.won}</div>
+                        <div className="text-[10px] text-slate-400">Đã chốt</div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Filter Bar */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex flex-col gap-3">
@@ -640,6 +756,19 @@ export function DashboardClient() {
                 Lead của tôi
               </button>
 
+              <button
+                type="button"
+                onClick={() => setFollowUp((prev) => (prev === "due" ? "" : "due"))}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  followUp === "due"
+                    ? "border-rose-600 bg-rose-600 text-white shadow-xs"
+                    : "border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100"
+                }`}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                Cần gọi hôm nay / Quá hạn
+              </button>
+
               <select
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
@@ -682,7 +811,7 @@ export function DashboardClient() {
                 ))}
               </select>
 
-              {(city || cuisine || tier || salesStatus || assignedTo || search) && (
+              {(city || cuisine || tier || salesStatus || assignedTo || followUp || search) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -691,6 +820,7 @@ export function DashboardClient() {
                     setTier("");
                     setSalesStatus("");
                     setAssignedTo("");
+                    setFollowUp("");
                     setSearch("");
                   }}
                   className="text-xs font-medium text-rose-600 hover:underline"
@@ -853,25 +983,61 @@ export function DashboardClient() {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                              {brand.phone && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <Phone className="h-3 w-3" />
-                                  {brand.phone}
-                                </span>
-                              )}
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                              {brand.phone && (() => {
+                                const digits = normalizePhoneDigits(brand.phone);
+                                return (
+                                  <>
+                                    <a
+                                      href={`tel:${digits}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                                      title="Gọi ngay"
+                                    >
+                                      <Phone className="h-3 w-3" />
+                                      {brand.phone}
+                                    </a>
+                                    {digits.length >= 9 && (
+                                      <a
+                                        href={`https://zalo.me/${digits}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-flex items-center gap-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                                        title="Nhắn Zalo 1-click"
+                                      >
+                                        <MessageCircle className="h-3 w-3" />
+                                        Zalo
+                                      </a>
+                                    )}
+                                  </>
+                                );
+                              })()}
                               {brand.website && (
                                 <a
                                   href={brand.website}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-0.5 text-sky-600 hover:underline"
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
                                 >
                                   Web
                                   <ExternalLink className="h-3 w-3" />
                                 </a>
                               )}
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                  `${brand.display_name} ${brand.cities[0] || "Vietnam"}`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-200"
+                                title="Xem trên Google Maps"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                Maps
+                              </a>
                             </div>
                           </div>
                         </td>
@@ -942,6 +1108,27 @@ export function DashboardClient() {
                                 </option>
                               ))}
                             </select>
+                            <div className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3 shrink-0 text-slate-400" />
+                              <input
+                                type="date"
+                                value={brand.next_follow_up_at ?? ""}
+                                onChange={(e) => handleQuickFollowUp(e, brand.id)}
+                                title="Ngày hẹn gọi lại"
+                                className={`w-full rounded-lg border px-1.5 py-0.5 text-[11px] font-medium focus:outline-none ${
+                                  brand.next_follow_up_at &&
+                                  brand.next_follow_up_at < todayIso &&
+                                  brand.sales_status !== "won" &&
+                                  brand.sales_status !== "lost"
+                                    ? "border-rose-300 bg-rose-50 text-rose-700"
+                                    : brand.next_follow_up_at === todayIso &&
+                                        brand.sales_status !== "won" &&
+                                        brand.sales_status !== "lost"
+                                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                                      : "border-slate-200 bg-white text-slate-600"
+                                }`}
+                              />
+                            </div>
                           </div>
                         </td>
                         <td className="px-3 py-3.5 text-right text-slate-400">

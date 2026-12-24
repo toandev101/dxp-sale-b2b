@@ -32,8 +32,21 @@ export interface BrandRow {
   assigned_to_user_id: number | null;
   assigned_to_name: string | null;
   assigned_to_email: string | null;
+  next_follow_up_at: string | null;
   data_sources: string[];
   updated_at: string;
+}
+
+export interface SalesRepKpi {
+  userId: number;
+  name: string;
+  email: string;
+  assigned: number;
+  contacted: number;
+  demo: number;
+  proposal: number;
+  won: number;
+  dueToday: number;
 }
 
 export interface BranchRow {
@@ -84,6 +97,7 @@ export interface BrandsApiResponse {
   brands: BrandRow[];
   summary: DashboardSummary;
   charts: MarketChartsData;
+  salesKpi: SalesRepKpi[];
   filters: {
     cities: string[];
     cuisines: string[];

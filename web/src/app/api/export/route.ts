@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
     const salesStatus = (searchParams.get("salesStatus") || "").trim();
     const confidence = (searchParams.get("confidence") || "active").trim();
     const assignedTo = (searchParams.get("assignedTo") || "").trim();
+    const followUp = (searchParams.get("followUp") || "").trim();
 
     const conditions: string[] = ["b.branch_count >= $1"];
     const values: unknown[] = [minBranches];
@@ -62,6 +63,17 @@ export async function GET(request: NextRequest) {
       values.push(Number(assignedTo));
       idx++;
     }
+    if (followUp === "due") {
+      conditions.push(
+        `b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at <= CURRENT_DATE AND b.sales_status NOT IN ('won', 'lost')`
+      );
+    } else if (followUp === "overdue") {
+      conditions.push(
+        `b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at < CURRENT_DATE AND b.sales_status NOT IN ('won', 'lost')`
+      );
+    } else if (followUp === "scheduled") {
+      conditions.push(`b.next_follow_up_at IS NOT NULL`);
+    }
     if (confidence === "high_only") {
       conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
@@ -80,6 +92,7 @@ export async function GET(request: NextRequest) {
         b.display_name, b.branch_count, b.tier, b.lead_score, b.chain_confidence,
         b.ordering_status, b.tech_stack, b.phone, b.website, b.sales_status, b.sales_notes,
         COALESCE(u.full_name, u.email, '') AS assigned_to,
+        COALESCE(TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD'), '') AS next_follow_up_at,
         b.avg_rating::FLOAT AS avg_rating, b.total_votes, b.cuisines, b.cities, b.data_sources
       FROM brands b
       LEFT JOIN users u ON u.id = b.assigned_to_user_id
@@ -100,6 +113,7 @@ export async function GET(request: NextRequest) {
       "SĐT",
       "Website",
       "Người phụ trách",
+      "Hẹn gọi lại",
       "Trạng thái Sales",
       "Ghi chú Sales",
       "Đánh giá TB",
@@ -122,6 +136,7 @@ export async function GET(request: NextRequest) {
           r.phone ?? "",
           r.website ?? "",
           r.assigned_to ?? "",
+          r.next_follow_up_at ?? "",
           r.sales_status,
           r.sales_notes ?? "",
           r.avg_rating ?? "",

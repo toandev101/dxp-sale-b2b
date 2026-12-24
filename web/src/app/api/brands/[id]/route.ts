@@ -43,12 +43,13 @@ export async function GET(
       pool.query(
         `
         SELECT
-          id, normalized_name, display_name, branch_count,
-          avg_rating::FLOAT AS avg_rating, total_votes,
-          cuisines, cities, sample_photo_url,
+          b.id, b.normalized_name, b.display_name, b.branch_count,
+          b.avg_rating::FLOAT AS avg_rating, b.total_votes,
+          b.cuisines, b.cities, b.sample_photo_url,
           b.tier, b.lead_score, b.website, b.phone, b.ordering_status, b.tech_stack, b.chain_confidence,
           b.sales_status, b.sales_notes, b.assigned_to_user_id,
           u.full_name AS assigned_to_name, u.email AS assigned_to_email,
+          TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
           b.data_sources, b.updated_at
         FROM brands b
         LEFT JOIN users u ON u.id = b.assigned_to_user_id
@@ -102,7 +103,8 @@ export async function PATCH(
     const existingRes = await pool.query(
       `
       SELECT id, branch_count, avg_rating::FLOAT AS avg_rating, total_votes,
-             phone, website, ordering_status, chain_confidence, sales_status, sales_notes, assigned_to_user_id
+             phone, website, ordering_status, chain_confidence, sales_status, sales_notes,
+             assigned_to_user_id, TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at
       FROM brands
       WHERE id = $1
       `,
@@ -166,6 +168,15 @@ export async function PATCH(
             ? Number(body.assigned_to_user_id)
             : cur.assigned_to_user_id;
 
+    const nextFollowUp: string | null =
+      body.next_follow_up_at === undefined
+        ? cur.next_follow_up_at
+        : body.next_follow_up_at === null || String(body.next_follow_up_at).trim() === ""
+          ? null
+          : /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_follow_up_at).trim())
+            ? String(body.next_follow_up_at).trim()
+            : cur.next_follow_up_at;
+
     const updated = await pool.query(
       `
       UPDATE brands
@@ -179,14 +190,17 @@ export async function PATCH(
         lead_score = $7,
         chain_confidence = $8,
         assigned_to_user_id = $9,
+        next_follow_up_at = $10::DATE,
         updated_at = NOW()
-      WHERE id = $10
+      WHERE id = $11
       RETURNING
         id, normalized_name, display_name, branch_count,
         avg_rating::FLOAT AS avg_rating, total_votes,
         cuisines, cities, sample_photo_url,
         tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
-        sales_status, sales_notes, assigned_to_user_id, data_sources, updated_at
+        sales_status, sales_notes, assigned_to_user_id,
+        TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
+        data_sources, updated_at
       `,
       [
         effectiveSalesStatus,
@@ -198,6 +212,7 @@ export async function PATCH(
         leadScore,
         nextConfidence,
         nextAssignedTo,
+        nextFollowUp,
         brandId,
       ]
     );

@@ -307,18 +307,91 @@ def cmd_clean_db(args: argparse.Namespace) -> None:
 
 
 def cmd_scan_websites(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
     res = scan_brand_websites(
         min_branches=args.min_branches,
         max_brands=args.max_brands,
         workers=args.workers,
-        database_url=DATABASE_URL,
+        database_url=db_url,
+        key_hubs=args.key_hubs,
     )
     print(
-        f"Website scan complete ({res['scanned']} sites): "
+        f"Website scan complete ({args.db}, {res['scanned']} sites): "
         f"has_ordering={res['has_ordering']}, "
         f"static_web={res['static_web']}, "
         f"facebook_only={res['facebook_only']}, "
         f"unreachable={res['unreachable']}."
+    )
+
+
+def cmd_auto_assign_leads(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    key_hub_filter = (
+        "AND cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]"
+        if args.key_hubs
+        else ""
+    )
+    with get_connection(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, email FROM users WHERE is_active = TRUE")
+            users_by_email = {email.lower(): uid for uid, email in cur.fetchall()}
+            tony_id = users_by_email.get("tony@opero.vn")
+            vuong_id = users_by_email.get("vuong.tran@opero.vn")
+            if not tony_id or not vuong_id:
+                raise SystemExit("Users tony@opero.vn and vuong.tran@opero.vn must exist first.")
+
+            # Assign Tier B & C (>15 branches, with phone) to tony@opero.vn
+            cur.execute(
+                f"""
+                UPDATE brands
+                SET assigned_to_user_id = %s, updated_at = NOW()
+                WHERE id IN (
+                    SELECT id FROM brands
+                    WHERE assigned_to_user_id IS NULL
+                      AND tier IN ('B', 'C')
+                      AND phone IS NOT NULL AND phone <> ''
+                      AND chain_confidence NOT IN ('not_a_chain', 'low')
+                      {key_hub_filter}
+                    ORDER BY lead_score DESC, branch_count DESC
+                    LIMIT %s
+                )
+                """,
+                (tony_id, args.limit_enterprise),
+            )
+            tony_assigned = cur.rowcount
+
+            # Assign Tier A (3-15 branches, with phone, prioritizing no-ordering chains) to vuong.tran@opero.vn
+            cur.execute(
+                f"""
+                UPDATE brands
+                SET assigned_to_user_id = %s, updated_at = NOW()
+                WHERE id IN (
+                    SELECT id FROM brands
+                    WHERE assigned_to_user_id IS NULL
+                      AND tier = 'A'
+                      AND phone IS NOT NULL AND phone <> ''
+                      AND chain_confidence NOT IN ('not_a_chain', 'low')
+                      {key_hub_filter}
+                    ORDER BY
+                        CASE ordering_status
+                            WHEN 'none' THEN 1
+                            WHEN 'facebook_only' THEN 2
+                            WHEN 'static_web' THEN 3
+                            WHEN 'unknown' THEN 4
+                            ELSE 5
+                        END,
+                        lead_score DESC,
+                        branch_count DESC
+                    LIMIT %s
+                )
+                """,
+                (vuong_id, args.limit_tier_a),
+            )
+            vuong_assigned = cur.rowcount
+        conn.commit()
+    print(
+        f"[Auto-Assign ({args.db})] Assigned {tony_assigned} Tier B/C chains to tony@opero.vn "
+        f"and {vuong_assigned} Tier A chains to vuong.tran@opero.vn."
     )
 
 
@@ -475,7 +548,16 @@ def main() -> None:
     p_scan.add_argument("--min-branches", type=int, default=3)
     p_scan.add_argument("--max-brands", type=int, default=300)
     p_scan.add_argument("--workers", type=int, default=12)
+    p_scan.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_scan.add_argument("--key-hubs", action="store_true", help="Only scan clean chains in TP.HCM & Ha Noi")
     p_scan.set_defaults(func=cmd_scan_websites)
+
+    p_assign = sub.add_parser("auto-assign-leads", help="Auto-assign top unassigned HCM/HN chains with phone to sales reps")
+    p_assign.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_assign.add_argument("--key-hubs", action="store_true", help="Only assign chains in TP.HCM & Ha Noi")
+    p_assign.add_argument("--limit-enterprise", type=int, default=60, help="Max Tier B/C leads to assign to tony@opero.vn")
+    p_assign.add_argument("--limit-tier-a", type=int, default=120, help="Max Tier A leads to assign to vuong.tran@opero.vn")
+    p_assign.set_defaults(func=cmd_auto_assign_leads)
 
     p_stats = sub.add_parser("stats", help="Show brands with at least N branches (default 3, i.e. Tier A+)")
     p_stats.add_argument("--min-branches", type=int, default=3)

@@ -162,16 +162,24 @@ def scan_brand_websites(
     max_brands: int = 300,
     workers: int = 12,
     database_url: str = DATABASE_URL,
+    key_hubs: bool = False,
 ) -> Dict[str, int]:
+    key_hub_filter = (
+        "AND cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[] "
+        "AND chain_confidence NOT IN ('not_a_chain', 'low')"
+        if key_hubs
+        else ""
+    )
     with get_connection(database_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT id, display_name, website
                 FROM brands
                 WHERE branch_count >= %s
                   AND website IS NOT NULL
                   AND website <> ''
+                  {key_hub_filter}
                 ORDER BY branch_count DESC, lead_score DESC
                 LIMIT %s
                 """,
@@ -198,7 +206,7 @@ def scan_brand_websites(
 
     with get_connection(database_url) as conn:
         with conn.cursor() as cur:
-            for r in results:
+            for r in sorted(results, key=lambda x: x.brand_id):
                 if r.ordering_status == "has_ordering":
                     counts["has_ordering"] += 1
                 elif r.ordering_status == "static_web":
