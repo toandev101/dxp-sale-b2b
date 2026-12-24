@@ -95,6 +95,7 @@ ALTER TABLE brands ADD COLUMN IF NOT EXISTS sales_status TEXT NOT NULL DEFAULT '
 ALTER TABLE brands ADD COLUMN IF NOT EXISTS sales_notes TEXT;
 ALTER TABLE brands ADD COLUMN IF NOT EXISTS tech_stack TEXT;
 ALTER TABLE brands ADD COLUMN IF NOT EXISTS chain_confidence TEXT NOT NULL DEFAULT 'medium';
+ALTER TABLE brands ADD COLUMN IF NOT EXISTS assigned_to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE brands ADD COLUMN IF NOT EXISTS data_sources TEXT[] NOT NULL DEFAULT '{}';
 
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'grabfood';
@@ -106,6 +107,7 @@ CREATE INDEX IF NOT EXISTS idx_brands_display_name ON brands (display_name);
 CREATE INDEX IF NOT EXISTS idx_brands_tier_score ON brands (tier, lead_score DESC);
 CREATE INDEX IF NOT EXISTS idx_brands_sales_status ON brands (sales_status);
 CREATE INDEX IF NOT EXISTS idx_brands_confidence ON brands (chain_confidence);
+CREATE INDEX IF NOT EXISTS idx_brands_assigned_to ON brands (assigned_to_user_id);
 CREATE INDEX IF NOT EXISTS idx_branches_brand_id ON branches (brand_id);
 CREATE INDEX IF NOT EXISTS idx_branches_city ON branches (city);
 CREATE INDEX IF NOT EXISTS idx_branches_source ON branches (source);

@@ -46,10 +46,13 @@ export async function GET(
           id, normalized_name, display_name, branch_count,
           avg_rating::FLOAT AS avg_rating, total_votes,
           cuisines, cities, sample_photo_url,
-          tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
-          sales_status, sales_notes, data_sources, updated_at
-        FROM brands
-        WHERE id = $1
+          b.tier, b.lead_score, b.website, b.phone, b.ordering_status, b.tech_stack, b.chain_confidence,
+          b.sales_status, b.sales_notes, b.assigned_to_user_id,
+          u.full_name AS assigned_to_name, u.email AS assigned_to_email,
+          b.data_sources, b.updated_at
+        FROM brands b
+        LEFT JOIN users u ON u.id = b.assigned_to_user_id
+        WHERE b.id = $1
         `,
         [brandId]
       ),
@@ -99,7 +102,7 @@ export async function PATCH(
     const existingRes = await pool.query(
       `
       SELECT id, branch_count, avg_rating::FLOAT AS avg_rating, total_votes,
-             phone, website, ordering_status, chain_confidence, sales_status, sales_notes
+             phone, website, ordering_status, chain_confidence, sales_status, sales_notes, assigned_to_user_id
       FROM brands
       WHERE id = $1
       `,
@@ -154,6 +157,15 @@ export async function PATCH(
         ? "lost"
         : nextSalesStatus;
 
+    const nextAssignedTo: number | null =
+      body.assigned_to_user_id === undefined
+        ? cur.assigned_to_user_id
+        : body.assigned_to_user_id === null || body.assigned_to_user_id === ""
+          ? null
+          : Number.isInteger(Number(body.assigned_to_user_id)) && Number(body.assigned_to_user_id) > 0
+            ? Number(body.assigned_to_user_id)
+            : cur.assigned_to_user_id;
+
     const updated = await pool.query(
       `
       UPDATE brands
@@ -166,14 +178,15 @@ export async function PATCH(
         tier = $6,
         lead_score = $7,
         chain_confidence = $8,
+        assigned_to_user_id = $9,
         updated_at = NOW()
-      WHERE id = $9
+      WHERE id = $10
       RETURNING
         id, normalized_name, display_name, branch_count,
         avg_rating::FLOAT AS avg_rating, total_votes,
         cuisines, cities, sample_photo_url,
         tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
-        sales_status, sales_notes, data_sources, updated_at
+        sales_status, sales_notes, assigned_to_user_id, data_sources, updated_at
       `,
       [
         effectiveSalesStatus,
@@ -184,6 +197,7 @@ export async function PATCH(
         tier,
         leadScore,
         nextConfidence,
+        nextAssignedTo,
         brandId,
       ]
     );

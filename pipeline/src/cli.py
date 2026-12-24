@@ -7,15 +7,28 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 from .cleanup import clean_database
-from .config import DATABASE_URL
+from .config import DATABASE_URL, ROOT_DIR
 from .geogrid import VIETNAM_CITIES, VIETNAM_REGIONS, generate_grid_cells
 from .google_places_connector import (
+    CHAIN_KEYWORD_PRESETS,
     PRESET_TEXT_QUERIES,
     fetch_google_place_details,
     fetch_google_places_city,
     fetch_google_places_text,
 )
+
+
+def _resolve_db_url(db_target: str = "local") -> str:
+    if db_target == "neon":
+        env = dotenv_values(ROOT_DIR / "web" / ".env.local")
+        url = env.get("DATABASE_URL_UNPOOLED") or env.get("DATABASE_URL")
+        if not url or "localhost" in url:
+            raise RuntimeError("Neon DATABASE_URL not found in web/.env.local")
+        return url
+    return DATABASE_URL
 from .importer import (
     enrich_all_brands,
     get_connection,
@@ -104,10 +117,20 @@ def cmd_fetch_osm(args: argparse.Namespace) -> None:
 
 
 def cmd_fetch_google(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
     cities = list(VIETNAM_CITIES.keys()) if args.city == "all" else [c.strip() for c in args.city.split(",") if c.strip()]
+    keywords = None
+    if args.keyword_preset:
+        if args.keyword_preset not in CHAIN_KEYWORD_PRESETS:
+            print(f"Unknown keyword preset '{args.keyword_preset}'. Available: {', '.join(CHAIN_KEYWORD_PRESETS)}", file=sys.stderr)
+            sys.exit(1)
+        keywords = CHAIN_KEYWORD_PRESETS[args.keyword_preset]
+    elif args.keywords:
+        keywords = [k.strip() for k in args.keywords.split(",") if k.strip()]
+
     for idx, city_key in enumerate(cities, start=1):
         print(
-            f"[Google Places {idx}/{len(cities)}] Scanning '{city_key}' (mode={args.mode}, max_cells={args.max_cells}, max_depth={args.max_depth})...",
+            f"[Google Places {idx}/{len(cities)}] Scanning '{city_key}' (db={args.db}, rankby={args.rankby}, max_cells={args.max_cells}, keywords={len(keywords) if keywords else 0})...",
             flush=True,
         )
         place_types = [t.strip() for t in args.types.split(",") if t.strip()] if args.types else None
@@ -120,6 +143,8 @@ def cmd_fetch_google(args: argparse.Namespace) -> None:
             mode=args.mode,
             max_pages=args.max_pages,
             place_types=place_types,
+            rankby=args.rankby,
+            keywords=keywords,
         )
         print(f"[Google Places {idx}/{len(cities)}] Retrieved {len(branches)} unique places for '{city_key}'.", flush=True)
 
@@ -136,11 +161,11 @@ def cmd_fetch_google(args: argparse.Namespace) -> None:
         if not args.no_import:
             res = import_branches(
                 branches,
-                source_name=f"google_places:{city_key}",
-                database_url=DATABASE_URL,
+                source_name=f"google_places:{city_key}:{args.rankby}",
+                database_url=db_url,
             )
             print(
-                f"[Google Places {idx}/{len(cities)}] Imported {res['upserted_branches']} branches across {res['brands_affected']} brands.",
+                f"[Google Places {idx}/{len(cities)}] Imported {res['upserted_branches']} branches across {res['brands_affected']} brands into {args.db}.",
                 flush=True,
             )
 
@@ -179,10 +204,17 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
     """Enrich phone, website, and rating via Place Details ONLY for qualifying chains (>= min_branches)."""
     import time
 
-    with get_connection(DATABASE_URL) as conn:
+    db_url = _resolve_db_url(args.db)
+    extra_filter = (
+        "AND b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[] AND b.chain_confidence NOT IN ('not_a_chain', 'low')"
+        if args.key_hubs
+        else ""
+    )
+
+    with get_connection(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT b.id, b.display_name, br.merchant_id
                 FROM brands b
                 JOIN LATERAL (
@@ -194,6 +226,7 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
                 ) br ON TRUE
                 WHERE b.branch_count >= %s
                   AND (b.phone IS NULL OR b.website IS NULL OR b.avg_rating IS NULL)
+                  {extra_filter}
                 ORDER BY b.branch_count DESC, b.lead_score DESC
                 LIMIT %s
                 """,
@@ -201,7 +234,10 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
             )
             targets = cur.fetchall()
 
-    print(f"[Google Details] Enriching {len(targets)} qualifying chains (min_branches={args.min_branches})...", flush=True)
+    print(
+        f"[Google Details ({args.db})] Enriching {len(targets)} qualifying chains (min_branches={args.min_branches}, key_hubs={args.key_hubs})...",
+        flush=True,
+    )
     enriched = 0
     for brand_id, display_name, merchant_id in targets:
         try:
@@ -211,7 +247,7 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
             rating = float(details["rating"]) if details.get("rating") is not None else None
             votes = int(details.get("userRatingCount") or 0)
 
-            with get_connection(DATABASE_URL) as conn:
+            with get_connection(db_url) as conn:
                 with conn.cursor() as cur:
                     cur.execute(
                         """
@@ -246,8 +282,8 @@ def cmd_enrich_google_details(args: argparse.Namespace) -> None:
             print(f"  ! {display_name} ({merchant_id}): {exc}", file=sys.stderr, flush=True)
         time.sleep(0.15)
 
-    enrich_all_brands(DATABASE_URL)
-    print(f"[Google Details] Done. Enriched {enriched}/{len(targets)} chains and recomputed lead scores.", flush=True)
+    enrich_all_brands(db_url)
+    print(f"[Google Details ({args.db})] Done. Enriched {enriched}/{len(targets)} chains and recomputed lead scores.", flush=True)
 
 
 def cmd_enrich_b2b(_args: argparse.Namespace) -> None:
@@ -255,10 +291,11 @@ def cmd_enrich_b2b(_args: argparse.Namespace) -> None:
     print(f"Recomputed B2B tier, ordering status, and lead score for {count} brands.")
 
 
-def cmd_clean_db(_args: argparse.Namespace) -> None:
-    res = clean_database(DATABASE_URL)
+def cmd_clean_db(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = clean_database(db_url)
     print(
-        f"Cleanup complete: reclustered {res['reclustered_branches']} branches, "
+        f"Cleanup complete ({args.db}): reclustered {res['reclustered_branches']} branches, "
         f"merged {res.get('merged_prefixes', 0)} prefix-chains, "
         f"merged {res.get('merged_domains', 0)} domain-chains, "
         f"deduped {res.get('deduped_spatial', 0)} spatial duplicates (<80m), "
@@ -395,15 +432,19 @@ def main() -> None:
     p_osm.add_argument("--no-import", action="store_true", help="Only fetch/save without importing to PostgreSQL")
     p_osm.set_defaults(func=cmd_fetch_osm)
 
-    p_gp = sub.add_parser("fetch-google", help="Fetch F&B data via official Google Places API (New) geo-grid")
-    p_gp.add_argument("--city", required=True, help="City key (e.g. danang, hcm, hanoi, or 'all')")
+    p_gp = sub.add_parser("fetch-google", help="Fetch F&B data via official Google Places API geo-grid")
+    p_gp.add_argument("--city", required=True, help="City or dense district key (e.g. hcm, hcm_q10, hn_caugiay, or 'all')")
     p_gp.add_argument("--api-key", default=None, help="Override GOOGLE_PLACES_API_KEY from .env")
     p_gp.add_argument("--mode", choices=["pro", "full"], default="pro", help="'pro' (5k free/mo) or 'full' (inline phone/web)")
+    p_gp.add_argument("--rankby", choices=["prominence", "distance"], default="prominence", help="'distance' sweeps 60 nearest outlets per cell (catches alley & new shops)")
+    p_gp.add_argument("--keywords", default=None, help="Comma-separated keywords (e.g. 'bbq,lẩu,sushi,trà sữa')")
+    p_gp.add_argument("--keyword-preset", default=None, help="Keyword preset ('fnb_chains' or 'top_chains')")
     p_gp.add_argument("--step-km", type=float, default=None, help="Initial grid cell step in km")
     p_gp.add_argument("--max-cells", type=int, default=40, help="Max API requests to make per city (budget cap)")
-    p_gp.add_argument("--max-depth", type=int, default=2, help="Max quadtree subdivision depth")
+    p_gp.add_argument("--max-depth", type=int, default=2, help="Max quadtree subdivision depth (for prominence mode)")
     p_gp.add_argument("--max-pages", type=int, default=3, help="Max pages per cell/type via next_page_token (up to 3 = 60 results)")
-    p_gp.add_argument("--types", default=None, help="Comma-separated place types (e.g. meal_takeaway,meal_delivery,bar)")
+    p_gp.add_argument("--types", default=None, help="Comma-separated place types (e.g. restaurant,cafe,bakery,meal_takeaway,meal_delivery,bar)")
+    p_gp.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon' live Production)")
     p_gp.add_argument("--save-dir", default=None, help="Optional directory to save raw JSON dumps")
     p_gp.add_argument("--no-import", action="store_true", help="Only fetch/save without importing to PostgreSQL")
     p_gp.set_defaults(func=cmd_fetch_google)
@@ -418,6 +459,8 @@ def main() -> None:
     p_gdet = sub.add_parser("enrich-google-details", help="Enrich phone/website/rating ONLY for qualifying chains (>= 3 branches)")
     p_gdet.add_argument("--min-branches", type=int, default=3)
     p_gdet.add_argument("--max-brands", type=int, default=150)
+    p_gdet.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_gdet.add_argument("--key-hubs", action="store_true", help="Only enrich clean chains in TP.HCM & Ha Noi")
     p_gdet.add_argument("--api-key", default=None)
     p_gdet.set_defaults(func=cmd_enrich_google_details)
 
@@ -425,6 +468,7 @@ def main() -> None:
     p_enrich.set_defaults(func=cmd_enrich_b2b)
 
     p_clean = sub.add_parser("clean-db", help="Remove generic/foreign noise, merge duplicate aliases, and recompute metrics")
+    p_clean.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
     p_clean.set_defaults(func=cmd_clean_db)
 
     p_scan = sub.add_parser("scan-websites", help="Scan brand websites to detect ordering capability & competitor platforms")

@@ -3,6 +3,13 @@ export type OrderingStatus = "none" | "facebook_only" | "static_web" | "has_orde
 export type SalesStatus = "new" | "contacted" | "demo" | "proposal" | "won" | "lost";
 export type ChainConfidence = "verified" | "high" | "medium" | "low" | "not_a_chain";
 
+export interface SalesRepOption {
+  id: number;
+  email: string;
+  full_name: string | null;
+  role: "admin" | "sale";
+}
+
 export interface BrandRow {
   id: number;
   normalized_name: string;
@@ -22,6 +29,9 @@ export interface BrandRow {
   chain_confidence: ChainConfidence;
   sales_status: SalesStatus;
   sales_notes: string | null;
+  assigned_to_user_id: number | null;
+  assigned_to_name: string | null;
+  assigned_to_email: string | null;
   data_sources: string[];
   updated_at: string;
 }
@@ -77,6 +87,7 @@ export interface BrandsApiResponse {
   filters: {
     cities: string[];
     cuisines: string[];
+    salesReps: SalesRepOption[];
   };
 }
 

@@ -97,6 +97,7 @@ export function DashboardClient() {
   const [tier, setTier] = useState("");
   const [salesStatus, setSalesStatus] = useState("");
   const [confidence, setConfidence] = useState("active");
+  const [assignedTo, setAssignedTo] = useState("");
   const [sortBy, setSortBy] = useState<SortField>("lead_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -154,6 +155,7 @@ export function DashboardClient() {
       if (tier) params.set("tier", tier);
       if (salesStatus) params.set("salesStatus", salesStatus);
       if (confidence) params.set("confidence", confidence);
+      if (assignedTo) params.set("assignedTo", assignedTo);
 
       const res = await fetch(`/api/brands?${params.toString()}`);
       const json = await res.json();
@@ -166,7 +168,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence]);
+  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence, assignedTo]);
 
   useEffect(() => {
     fetchBrands();
@@ -239,6 +241,44 @@ export function DashboardClient() {
     }
   };
 
+  const handleQuickAssign = async (
+    e: React.ChangeEvent<HTMLSelectElement>,
+    brandId: number
+  ) => {
+    e.stopPropagation();
+    const raw = e.target.value;
+    const nextUserId = raw ? Number(raw) : null;
+    try {
+      const res = await fetch(`/api/brands/${brandId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assigned_to_user_id: nextUserId }),
+      });
+      if (res.ok) {
+        const rep = (data?.filters.salesReps ?? []).find((r) => r.id === nextUserId);
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                brands: prev.brands.map((b) =>
+                  b.id === brandId
+                    ? {
+                        ...b,
+                        assigned_to_user_id: nextUserId,
+                        assigned_to_name: rep?.full_name ?? null,
+                        assigned_to_email: rep?.email ?? null,
+                      }
+                    : b
+                ),
+              }
+            : prev
+        );
+      }
+    } catch {
+      // Ignore transient UI error
+    }
+  };
+
   const handleExportCsv = () => {
     const params = new URLSearchParams({
       minBranches: String(minBranches),
@@ -248,6 +288,7 @@ export function DashboardClient() {
     if (cuisine) params.set("cuisine", cuisine);
     if (tier) params.set("tier", tier);
     if (salesStatus) params.set("salesStatus", salesStatus);
+    if (assignedTo) params.set("assignedTo", assignedTo);
     window.location.href = `/api/export?${params.toString()}`;
   };
 
@@ -587,6 +628,33 @@ export function DashboardClient() {
                 Khu vực trọng điểm (HCM &amp; HN)
               </button>
 
+              <button
+                type="button"
+                onClick={() => setAssignedTo((prev) => (prev === "mine" ? "" : "mine"))}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  assignedTo === "mine"
+                    ? "border-sky-600 bg-sky-600 text-white shadow-xs"
+                    : "border-sky-200 bg-sky-50/70 text-sky-800 hover:bg-sky-100"
+                }`}
+              >
+                Lead của tôi
+              </button>
+
+              <select
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">Tất cả Phụ trách</option>
+                <option value="mine">Lead của tôi</option>
+                <option value="unassigned">Chưa phân công</option>
+                {(data?.filters.salesReps ?? []).map((rep) => (
+                  <option key={rep.id} value={String(rep.id)}>
+                    {rep.full_name || rep.email}
+                  </option>
+                ))}
+              </select>
+
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
@@ -614,7 +682,7 @@ export function DashboardClient() {
                 ))}
               </select>
 
-              {(city || cuisine || tier || salesStatus || search) && (
+              {(city || cuisine || tier || salesStatus || assignedTo || search) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -622,6 +690,7 @@ export function DashboardClient() {
                     setCuisine("");
                     setTier("");
                     setSalesStatus("");
+                    setAssignedTo("");
                     setSearch("");
                   }}
                   className="text-xs font-medium text-rose-600 hover:underline"
@@ -827,38 +896,52 @@ export function DashboardClient() {
                           className="px-3 py-3.5"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                value={brand.sales_status}
+                                onChange={(e) => handleQuickSalesStatus(e, brand.id)}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
+                              >
+                                {SALES_STATUS_LABELS.map((s) => (
+                                  <option key={s.value} value={s.value}>
+                                    {s.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                title="Xác nhận chuỗi thật"
+                                onClick={(e) => handleQuickConfidence(e, brand.id, "verified")}
+                                className={`rounded-md p-1 transition ${
+                                  brand.chain_confidence === "verified"
+                                    ? "bg-emerald-600 text-white"
+                                    : "border border-slate-200 text-emerald-700 hover:bg-emerald-50"
+                                }`}
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Loại (Trùng tên, không phải chuỗi)"
+                                onClick={(e) => handleQuickConfidence(e, brand.id, "not_a_chain")}
+                                className="rounded-md border border-slate-200 p-1 text-rose-600 transition hover:bg-rose-50"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                             <select
-                              value={brand.sales_status}
-                              onChange={(e) => handleQuickSalesStatus(e, brand.id)}
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
+                              value={brand.assigned_to_user_id ? String(brand.assigned_to_user_id) : ""}
+                              onChange={(e) => handleQuickAssign(e, brand.id)}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 focus:border-sky-500 focus:bg-white focus:outline-none"
                             >
-                              {SALES_STATUS_LABELS.map((s) => (
-                                <option key={s.value} value={s.value}>
-                                  {s.label}
+                              <option value="">Chưa giao Sale</option>
+                              {(data?.filters.salesReps ?? []).map((rep) => (
+                                <option key={rep.id} value={String(rep.id)}>
+                                  👤 {rep.full_name || rep.email}
                                 </option>
                               ))}
                             </select>
-                            <button
-                              type="button"
-                              title="Xác nhận chuỗi thật"
-                              onClick={(e) => handleQuickConfidence(e, brand.id, "verified")}
-                              className={`rounded-md p-1 transition ${
-                                brand.chain_confidence === "verified"
-                                  ? "bg-emerald-600 text-white"
-                                  : "border border-slate-200 text-emerald-700 hover:bg-emerald-50"
-                              }`}
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              title="Loại (Trùng tên, không phải chuỗi)"
-                              onClick={(e) => handleQuickConfidence(e, brand.id, "not_a_chain")}
-                              className="rounded-md border border-slate-200 p-1 text-rose-600 transition hover:bg-rose-50"
-                            >
-                              <Ban className="h-3.5 w-3.5" />
-                            </button>
                           </div>
                         </td>
                         <td className="px-3 py-3.5 text-right text-slate-400">
