@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS notification_settings (
     slack_webhook_url TEXT,
     email_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     resend_api_key TEXT,
-    email_from TEXT DEFAULT 'Opero CRM <onboarding@resend.dev>',
+    email_from TEXT DEFAULT 'Opero Alerts <noreply@alert.opero.vn>',
     email_to TEXT DEFAULT 'tony@opero.vn, vuong.tran@opero.vn',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

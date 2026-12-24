@@ -64,7 +64,7 @@ export function NotificationSettingsModal({
   const [emailEnabled, setEmailEnabled] = useState(false);
   const [resendApiKey, setResendApiKey] = useState("");
   const [resendKeyMasked, setResendKeyMasked] = useState("");
-  const [emailFrom, setEmailFrom] = useState("Opero CRM <onboarding@resend.dev>");
+  const [emailFrom, setEmailFrom] = useState("Opero Alerts <noreply@alert.opero.vn>");
   const [emailTo, setEmailTo] = useState("tony@opero.vn, vuong.tran@opero.vn");
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export function NotificationSettingsModal({
         setSlackWebhookMasked(s.slack_webhook_url_masked || "");
         setEmailEnabled(s.email_enabled);
         setResendKeyMasked(s.resend_api_key_masked || "");
-        setEmailFrom(s.email_from || "Opero CRM <onboarding@resend.dev>");
+        setEmailFrom(s.email_from || "Opero Alerts <noreply@alert.opero.vn>");
         setEmailTo(s.email_to || "tony@opero.vn, vuong.tran@opero.vn");
         if (d.webhookUrl) setWebhookUrl(d.webhookUrl);
       })
@@ -343,7 +343,7 @@ export function NotificationSettingsModal({
                       type="text"
                       value={emailFrom}
                       onChange={(e) => setEmailFrom(e.target.value)}
-                      placeholder="Opero CRM <onboarding@resend.dev>"
+                      placeholder="Opero Alerts <noreply@alert.opero.vn>"
                       className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
                     />
                   </div>

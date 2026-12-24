@@ -44,7 +44,7 @@ const ENSURE_SETTINGS_TABLE_SQL = `
     slack_webhook_url TEXT,
     email_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     resend_api_key TEXT,
-    email_from TEXT DEFAULT 'Opero CRM <onboarding@resend.dev>',
+    email_from TEXT DEFAULT 'Opero Alerts <noreply@alert.opero.vn>',
     email_to TEXT DEFAULT 'tony@opero.vn, vuong.tran@opero.vn',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
@@ -81,7 +81,7 @@ export async function getNotificationSettings(): Promise<NotificationSettings> {
   const emailFrom = (
     row.email_from ||
     process.env.NOTIFY_EMAIL_FROM ||
-    "Opero CRM <onboarding@resend.dev>"
+    "Opero Alerts <noreply@alert.opero.vn>"
   ).trim();
   const emailTo = (
     row.email_to ||
@@ -131,7 +131,7 @@ export async function saveNotificationSettings(
       input.resend_api_key !== undefined ? input.resend_api_key.trim() : current.resend_api_key,
     email_from:
       input.email_from !== undefined
-        ? input.email_from.trim() || "Opero CRM <onboarding@resend.dev>"
+        ? input.email_from.trim() || "Opero Alerts <noreply@alert.opero.vn>"
         : current.email_from,
     email_to:
       input.email_to !== undefined ? input.email_to.trim() : current.email_to,
