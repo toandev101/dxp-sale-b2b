@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@vercel/schedules": "^0.1.0",
     "lucide-react": "^0.469.0",
     "next": "^15.1.6",
     "pg": "^8.13.1",

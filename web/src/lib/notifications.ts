@@ -460,6 +460,7 @@ export async function notifyPendingDemoRequests(): Promise<{
   checked: number;
   notified: number;
   skippedNoChannel: boolean;
+  details: { request_id: string; results: ChannelDispatchResult[] }[];
 }> {
   const settings = await getNotificationSettings();
   const hasAnyChannel =
@@ -468,7 +469,7 @@ export async function notifyPendingDemoRequests(): Promise<{
     (settings.email_enabled && Boolean(settings.resend_api_key && settings.email_to));
 
   if (!hasAnyChannel) {
-    return { checked: 0, notified: 0, skippedNoChannel: true };
+    return { checked: 0, notified: 0, skippedNoChannel: true, details: [] };
   }
 
   // Ensure notified_at column exists
@@ -494,10 +495,25 @@ export async function notifyPendingDemoRequests(): Promise<{
   );
 
   let notified = 0;
+  const details: { request_id: string; results: ChannelDispatchResult[] }[] = [];
+
   for (const lead of claimed.rows) {
     const results = await dispatchDemoLeadAlert(lead, settings);
+    details.push({ request_id: lead.request_id, results });
     if (results.some((r) => r.ok)) {
       notified++;
+    } else {
+      console.error(
+        `[notifications] Failed all channels for ${lead.request_id}:`,
+        JSON.stringify(results)
+      );
+      // Revert notified_at so a failed delivery can be retried
+      if (lead.id) {
+        await pool.query(
+          `UPDATE demo_requests SET notified_at = NULL WHERE id = $1`,
+          [lead.id]
+        );
+      }
     }
   }
 
@@ -505,5 +521,6 @@ export async function notifyPendingDemoRequests(): Promise<{
     checked: claimed.rows.length,
     notified,
     skippedNoChannel: false,
+    details,
   };
 }

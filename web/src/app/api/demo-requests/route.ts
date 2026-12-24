@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import {
   dispatchDemoLeadAlert,
@@ -41,9 +41,13 @@ export async function GET(request: NextRequest) {
   try {
     await pool.query(ENSURE_TABLE_SQL);
 
-    // Opportunistically flush any leads inserted directly into Postgres without webhook
-    notifyPendingDemoRequests().catch((err) => {
-      console.error("[api/demo-requests] notifyPending background error:", err);
+    // Use Next.js after() so Vercel keeps the serverless function alive until Resend/Telegram/Slack finishes
+    after(async () => {
+      try {
+        await notifyPendingDemoRequests();
+      } catch (err) {
+        console.error("[api/demo-requests] notifyPending after() error:", err);
+      }
     });
 
     const { searchParams } = request.nextUrl;

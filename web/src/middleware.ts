@@ -51,12 +51,13 @@ async function verifyTokenEdge(token: string): Promise<boolean> {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Public auth endpoints, login page, and inbound demo webhook / cron
+  // Public auth endpoints, login page, inbound demo webhook, and Vercel private schedules
   if (
     pathname === "/login" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/demo-requests/notify-pending" ||
+    pathname.startsWith("/api/schedules/") ||
     (pathname === "/api/demo-requests" &&
       (request.method === "POST" || request.method === "OPTIONS"))
   ) {
