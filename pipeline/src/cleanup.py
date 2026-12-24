@@ -833,7 +833,10 @@ def _has_matching_brand_domain(normalized_name: str, website: Optional[str]) -> 
     from urllib.parse import urlparse
 
     url = low if low.startswith(("http://", "https://")) else f"https://{low}"
-    host = (urlparse(url).netloc or "").replace("www.", "")
+    try:
+        host = (urlparse(url).netloc or "").replace("www.", "")
+    except ValueError:
+        return False
     host_base = host.split(".")[0]
     tokens = [t for t in normalized_name.split() if len(t) >= 3]
     if not host_base or not tokens:
