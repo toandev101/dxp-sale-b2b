@@ -343,6 +343,7 @@ def check_delivery_apps_for_brands(
 
     with get_connection(database_url) as conn:
         with conn.cursor() as cur:
+            update_rows = []
             for r in sorted(ok_results, key=lambda x: x.brand_id):
                 stats["checked"] += 1
                 stats["queries_used"] += r.queries_used
@@ -355,7 +356,21 @@ def check_delivery_apps_for_brands(
 
                 is_distinctive = len(tokenize_name(r.display_name)) >= 2
                 promote_conf = is_distinctive and (r.grabfood_branches >= 2 or r.shopeefood_branches >= 2)
-                cur.execute(
+                update_rows.append(
+                    (
+                        r.on_grabfood,
+                        r.grabfood_url,
+                        r.grabfood_branches,
+                        r.on_shopeefood,
+                        r.shopeefood_url,
+                        r.shopeefood_branches,
+                        promote_conf,
+                        r.brand_id,
+                    )
+                )
+
+            if update_rows:
+                cur.executemany(
                     """
                     UPDATE brands
                     SET
@@ -374,19 +389,9 @@ def check_delivery_apps_for_brands(
                         updated_at = NOW()
                     WHERE id = %s
                     """,
-                    (
-                        r.on_grabfood,
-                        r.grabfood_url,
-                        r.grabfood_branches,
-                        r.on_shopeefood,
-                        r.shopeefood_url,
-                        r.shopeefood_branches,
-                        promote_conf,
-                        r.brand_id,
-                    ),
+                    update_rows,
                 )
 
-            if ok_results:
                 checked_ids = [r.brand_id for r in ok_results]
                 cur.execute(
                     """
@@ -398,6 +403,7 @@ def check_delivery_apps_for_brands(
                     """,
                     (checked_ids,),
                 )
+                score_rows = []
                 for bid, bcount, rating, votes, phone, ostatus, on_g, on_s in cur.fetchall():
                     tier = classify_tier(bcount)
                     score = compute_lead_score(
@@ -409,9 +415,11 @@ def check_delivery_apps_for_brands(
                         votes or 0,
                         on_delivery_apps=bool(on_g or on_s),
                     )
-                    cur.execute(
+                    score_rows.append((tier, score, bid))
+                if score_rows:
+                    cur.executemany(
                         "UPDATE brands SET tier = %s, lead_score = %s WHERE id = %s",
-                        (tier, score, bid),
+                        score_rows,
                     )
         conn.commit()
 
