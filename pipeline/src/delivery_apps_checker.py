@@ -19,7 +19,6 @@ SERPER_ENDPOINT = "https://google.serper.dev/search"
 SHOPEEFOOD_EXCLUDED_SEGMENTS = (
     "danh-sach-dia-diem",
     "bo-suu-tap",
-    "thuong-hieu",
     "tin-tuc",
     "bai-viet",
     "khuyen-mai",
@@ -119,6 +118,7 @@ def parse_delivery_results(
     brand_name: str,
     grab_items: List[Dict[str, Any]],
     shopee_items: List[Dict[str, Any]],
+    strict_host: bool = False,
 ) -> Tuple[Optional[str], int, Optional[str], int]:
     grab_slugs: Set[str] = set()
     grab_url: Optional[str] = None
@@ -126,13 +126,21 @@ def parse_delivery_results(
         link = str(item.get("link") or "").strip()
         title = str(item.get("title") or "").strip()
         slug = extract_grabfood_slug(link)
-        if not slug:
-            continue
+        is_direct = slug is not None
+        if not is_direct:
+            # Serper sometimes returns Google redirect links (google.com/goto?url=...) for site:-filtered queries
+            if strict_host or "google.com/goto" not in link.lower():
+                continue
+            slug = f"title:{' '.join(tokenize_name(title))}"
+            if slug == "title:":
+                continue
         if not matches_brand_name(brand_name, title, link):
             continue
         if slug not in grab_slugs:
             grab_slugs.add(slug)
-            if grab_url is None:
+            if is_direct and (grab_url is None or "google.com/goto" in grab_url):
+                grab_url = link
+            elif grab_url is None:
                 grab_url = link
 
     shopee_slugs: Set[str] = set()
@@ -141,13 +149,20 @@ def parse_delivery_results(
         link = str(item.get("link") or "").strip()
         title = str(item.get("title") or "").strip()
         slug = extract_shopeefood_slug(link)
-        if not slug:
-            continue
+        is_direct = slug is not None
+        if not is_direct:
+            if strict_host or "google.com/goto" not in link.lower():
+                continue
+            slug = f"title:{' '.join(tokenize_name(title))}"
+            if slug == "title:":
+                continue
         if not matches_brand_name(brand_name, title, link):
             continue
         if slug not in shopee_slugs:
             shopee_slugs.add(slug)
-            if shopee_url is None:
+            if is_direct and (shopee_url is None or "google.com/goto" in shopee_url):
+                shopee_url = link
+            elif shopee_url is None:
                 shopee_url = link
 
     return grab_url, len(grab_slugs), shopee_url, len(shopee_slugs)
@@ -184,19 +199,19 @@ def check_single_brand_serper(
     try:
         with httpx.Client(timeout=15.0) as client:
             if mode == "single":
-                q = f'(site:food.grab.com/vn/vi/restaurant OR site:shopeefood.vn) "{clean_query_name}"'
+                q = f'(site:food.grab.com/vn OR site:shopeefood.vn) "{clean_query_name}"'
                 items = _serper_search(client, api_key, q, num=10)
                 grab_url, grab_cnt, shopee_url, shopee_cnt = parse_delivery_results(
-                    display_name, items, items
+                    display_name, items, items, strict_host=True
                 )
                 queries_used = 1
             else:
-                q_grab = f'site:food.grab.com/vn/vi/restaurant "{clean_query_name}"'
+                q_grab = f'site:food.grab.com/vn "{clean_query_name}"'
                 q_shopee = f'site:shopeefood.vn "{clean_query_name}"'
                 grab_items = _serper_search(client, api_key, q_grab, num=10)
                 shopee_items = _serper_search(client, api_key, q_shopee, num=10)
                 grab_url, grab_cnt, shopee_url, shopee_cnt = parse_delivery_results(
-                    display_name, grab_items, shopee_items
+                    display_name, grab_items, shopee_items, strict_host=False
                 )
                 queries_used = 2
 
@@ -261,9 +276,16 @@ def check_delivery_apps_for_brands(
                 FROM brands
                 WHERE {where_sql}
                 ORDER BY
+                    (assigned_to_user_id IS NOT NULL) DESC,
+                    CASE chain_confidence
+                        WHEN 'verified' THEN 1
+                        WHEN 'high' THEN 2
+                        WHEN 'medium' THEN 3
+                        ELSE 4
+                    END,
                     (phone IS NOT NULL AND phone <> '') DESC,
-                    lead_score DESC,
                     branch_count DESC,
+                    lead_score DESC,
                     id ASC
                 LIMIT %s
                 """,
@@ -331,6 +353,8 @@ def check_delivery_apps_for_brands(
                 if r.on_grabfood and r.on_shopeefood:
                     stats["on_both"] += 1
 
+                is_distinctive = len(tokenize_name(r.display_name)) >= 2
+                promote_conf = is_distinctive and (r.grabfood_branches >= 2 or r.shopeefood_branches >= 2)
                 cur.execute(
                     """
                     UPDATE brands
@@ -343,7 +367,7 @@ def check_delivery_apps_for_brands(
                         shopeefood_branches = GREATEST(%s, shopeefood_branches),
                         chain_confidence = CASE
                             WHEN chain_confidence IN ('verified', 'not_a_chain') THEN chain_confidence
-                            WHEN (%s >= 2 OR %s >= 2) THEN 'high'
+                            WHEN %s THEN 'high'
                             ELSE chain_confidence
                         END,
                         delivery_checked_at = NOW(),
@@ -357,8 +381,7 @@ def check_delivery_apps_for_brands(
                         r.on_shopeefood,
                         r.shopeefood_url,
                         r.shopeefood_branches,
-                        r.grabfood_branches,
-                        r.shopeefood_branches,
+                        promote_conf,
                         r.brand_id,
                     ),
                 )
