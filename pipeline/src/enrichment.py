@@ -67,6 +67,7 @@ def compute_lead_score(
     phone: Optional[str],
     avg_rating: Optional[float],
     total_votes: int,
+    on_delivery_apps: bool = False,
 ) -> int:
     """Compute a 0-100 B2B Lead Score tailored for pitching Opero Ordering."""
     tier_points = {"A": 45, "B": 35, "C": 20, "S2": 18, "S1": 8}.get(tier, 8)
@@ -87,7 +88,18 @@ def compute_lead_score(
     elif total_votes >= 100 or (avg_rating is not None and avg_rating >= 4.0):
         quality_points = 4
 
-    score = tier_points + ordering_points + contact_points + traction_points + quality_points
+    delivery_bonus = 0
+    if on_delivery_apps:
+        delivery_bonus = 5 if ordering_status == "has_ordering" else 10
+
+    score = (
+        tier_points
+        + ordering_points
+        + contact_points
+        + traction_points
+        + quality_points
+        + delivery_bonus
+    )
     return max(0, min(100, score))
 
 

@@ -50,6 +50,9 @@ export async function GET(
           b.sales_status, b.sales_notes, b.assigned_to_user_id,
           u.full_name AS assigned_to_name, u.email AS assigned_to_email,
           TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
+          b.on_grabfood, b.grabfood_url, b.grabfood_branches,
+          b.on_shopeefood, b.shopeefood_url, b.shopeefood_branches,
+          b.delivery_checked_at,
           b.data_sources, b.updated_at
         FROM brands b
         LEFT JOIN users u ON u.id = b.assigned_to_user_id
@@ -104,7 +107,8 @@ export async function PATCH(
       `
       SELECT id, branch_count, avg_rating::FLOAT AS avg_rating, total_votes,
              phone, website, ordering_status, chain_confidence, sales_status, sales_notes,
-             assigned_to_user_id, TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at
+             assigned_to_user_id, TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
+             on_grabfood, grabfood_url, on_shopeefood, shopeefood_url
       FROM brands
       WHERE id = $1
       `,
@@ -138,6 +142,15 @@ export async function PATCH(
       nextOrderingStatus = classifyOrderingStatus(nextWebsite);
     }
 
+    const nextOnGrab =
+      typeof body.on_grabfood === "boolean" ? body.on_grabfood : Boolean(cur.on_grabfood);
+    const nextGrabUrl: string | null =
+      body.grabfood_url !== undefined ? (String(body.grabfood_url || "").trim() || null) : cur.grabfood_url;
+    const nextOnShopee =
+      typeof body.on_shopeefood === "boolean" ? body.on_shopeefood : Boolean(cur.on_shopeefood);
+    const nextShopeeUrl: string | null =
+      body.shopeefood_url !== undefined ? (String(body.shopeefood_url || "").trim() || null) : cur.shopeefood_url;
+
     const tier = classifyTier(cur.branch_count);
     const leadScore = computeLeadScore({
       branchCount: cur.branch_count,
@@ -146,6 +159,7 @@ export async function PATCH(
       phone: nextPhone,
       avgRating: cur.avg_rating,
       totalVotes: cur.total_votes,
+      onDeliveryApps: nextOnGrab || nextOnShopee,
     });
 
     const nextConfidence: ChainConfidence =
@@ -191,8 +205,12 @@ export async function PATCH(
         chain_confidence = $8,
         assigned_to_user_id = $9,
         next_follow_up_at = $10::DATE,
+        on_grabfood = $11,
+        grabfood_url = $12,
+        on_shopeefood = $13,
+        shopeefood_url = $14,
         updated_at = NOW()
-      WHERE id = $11
+      WHERE id = $15
       RETURNING
         id, normalized_name, display_name, branch_count,
         avg_rating::FLOAT AS avg_rating, total_votes,
@@ -200,6 +218,8 @@ export async function PATCH(
         tier, lead_score, website, phone, ordering_status, tech_stack, chain_confidence,
         sales_status, sales_notes, assigned_to_user_id,
         TO_CHAR(next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
+        on_grabfood, grabfood_url, grabfood_branches,
+        on_shopeefood, shopeefood_url, shopeefood_branches, delivery_checked_at,
         data_sources, updated_at
       `,
       [
@@ -213,6 +233,10 @@ export async function PATCH(
         nextConfidence,
         nextAssignedTo,
         nextFollowUp,
+        nextOnGrab,
+        nextGrabUrl,
+        nextOnShopee,
+        nextShopeeUrl,
         brandId,
       ]
     );

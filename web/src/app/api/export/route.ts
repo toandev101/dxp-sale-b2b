@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
     const confidence = (searchParams.get("confidence") || "active").trim();
     const assignedTo = (searchParams.get("assignedTo") || "").trim();
     const followUp = (searchParams.get("followUp") || "").trim();
+    const deliveryApp = (searchParams.get("deliveryApp") || "").trim();
 
     const conditions: string[] = ["b.branch_count >= $1"];
     const values: unknown[] = [minBranches];
@@ -74,6 +75,15 @@ export async function GET(request: NextRequest) {
     } else if (followUp === "scheduled") {
       conditions.push(`b.next_follow_up_at IS NOT NULL`);
     }
+    if (deliveryApp === "any") {
+      conditions.push(`(b.on_grabfood = TRUE OR b.on_shopeefood = TRUE)`);
+    } else if (deliveryApp === "both") {
+      conditions.push(`(b.on_grabfood = TRUE AND b.on_shopeefood = TRUE)`);
+    } else if (deliveryApp === "grabfood") {
+      conditions.push(`b.on_grabfood = TRUE`);
+    } else if (deliveryApp === "shopeefood") {
+      conditions.push(`b.on_shopeefood = TRUE`);
+    }
     if (confidence === "high_only") {
       conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
@@ -91,6 +101,8 @@ export async function GET(request: NextRequest) {
       SELECT
         b.display_name, b.branch_count, b.tier, b.lead_score, b.chain_confidence,
         b.ordering_status, b.tech_stack, b.phone, b.website, b.sales_status, b.sales_notes,
+        b.on_grabfood, b.grabfood_url, b.grabfood_branches,
+        b.on_shopeefood, b.shopeefood_url, b.shopeefood_branches,
         COALESCE(u.full_name, u.email, '') AS assigned_to,
         COALESCE(TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD'), '') AS next_follow_up_at,
         b.avg_rating::FLOAT AS avg_rating, b.total_votes, b.cuisines, b.cities, b.data_sources
@@ -110,6 +122,8 @@ export async function GET(request: NextRequest) {
       "Độ tin cậy chuỗi",
       "Ordering Status",
       "Nền tảng / Đối thủ",
+      "GrabFood",
+      "ShopeeFood",
       "SĐT",
       "Website",
       "Người phụ trách",
@@ -133,6 +147,8 @@ export async function GET(request: NextRequest) {
           r.chain_confidence,
           r.ordering_status,
           r.tech_stack ?? "",
+          r.on_grabfood ? `${r.grabfood_branches || 1} CN (${r.grabfood_url || "Có"})` : "",
+          r.on_shopeefood ? `${r.shopeefood_branches || 1} CN (${r.shopeefood_url || "Có"})` : "",
           r.phone ?? "",
           r.website ?? "",
           r.assigned_to ?? "",

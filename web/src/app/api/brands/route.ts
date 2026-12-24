@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
     const confidence = (searchParams.get("confidence") || "active").trim();
     const assignedTo = (searchParams.get("assignedTo") || "").trim();
     const followUp = (searchParams.get("followUp") || "").trim();
+    const deliveryApp = (searchParams.get("deliveryApp") || "").trim();
     const sortByKey = searchParams.get("sortBy") || "branch_count";
     const sortBy = ALLOWED_SORT_FIELDS[sortByKey] || "branch_count";
     const sortDir = searchParams.get("sortDir") === "asc" ? "ASC" : "DESC";
@@ -100,6 +101,18 @@ export async function GET(request: NextRequest) {
       conditions.push(`b.next_follow_up_at IS NOT NULL`);
     }
 
+    if (deliveryApp === "any") {
+      conditions.push(`(b.on_grabfood = TRUE OR b.on_shopeefood = TRUE)`);
+    } else if (deliveryApp === "both") {
+      conditions.push(`(b.on_grabfood = TRUE AND b.on_shopeefood = TRUE)`);
+    } else if (deliveryApp === "grabfood") {
+      conditions.push(`b.on_grabfood = TRUE`);
+    } else if (deliveryApp === "shopeefood") {
+      conditions.push(`b.on_shopeefood = TRUE`);
+    } else if (deliveryApp === "none") {
+      conditions.push(`(b.delivery_checked_at IS NOT NULL AND b.on_grabfood = FALSE AND b.on_shopeefood = FALSE)`);
+    }
+
     if (confidence === "high_only") {
       conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
@@ -141,6 +154,13 @@ export async function GET(request: NextRequest) {
             u.full_name AS assigned_to_name,
             u.email AS assigned_to_email,
             TO_CHAR(b.next_follow_up_at, 'YYYY-MM-DD') AS next_follow_up_at,
+            b.on_grabfood,
+            b.grabfood_url,
+            b.grabfood_branches,
+            b.on_shopeefood,
+            b.shopeefood_url,
+            b.shopeefood_branches,
+            b.delivery_checked_at,
             b.data_sources,
             b.updated_at
           FROM brands b

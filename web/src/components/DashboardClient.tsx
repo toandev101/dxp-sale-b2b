@@ -105,6 +105,7 @@ export function DashboardClient() {
   const [confidence, setConfidence] = useState("active");
   const [assignedTo, setAssignedTo] = useState("");
   const [followUp, setFollowUp] = useState("");
+  const [deliveryApp, setDeliveryApp] = useState("");
   const [sortBy, setSortBy] = useState<SortField>("lead_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -166,6 +167,7 @@ export function DashboardClient() {
       if (confidence) params.set("confidence", confidence);
       if (assignedTo) params.set("assignedTo", assignedTo);
       if (followUp) params.set("followUp", followUp);
+      if (deliveryApp) params.set("deliveryApp", deliveryApp);
 
       const res = await fetch(`/api/brands?${params.toString()}`);
       const json = await res.json();
@@ -178,7 +180,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence, assignedTo, followUp]);
+  }, [minBranches, sortBy, sortDir, debouncedSearch, city, cuisine, tier, salesStatus, confidence, assignedTo, followUp, deliveryApp]);
 
   useEffect(() => {
     fetchBrands();
@@ -329,6 +331,7 @@ export function DashboardClient() {
     if (salesStatus) params.set("salesStatus", salesStatus);
     if (assignedTo) params.set("assignedTo", assignedTo);
     if (followUp) params.set("followUp", followUp);
+    if (deliveryApp) params.set("deliveryApp", deliveryApp);
     window.location.href = `/api/export?${params.toString()}`;
   };
 
@@ -348,15 +351,21 @@ export function DashboardClient() {
       currentUser?.full_name?.trim() ||
       (currentUser?.email ? currentUser.email.split("@")[0] : "team Opero");
     const cityLabel = brand.cities[0] || "Việt Nam";
+    const appsList = [
+      brand.on_grabfood ? "GrabFood" : null,
+      brand.on_shopeefood ? "ShopeeFood" : null,
+    ].filter(Boolean);
+    const appText =
+      appsList.length > 0 ? appsList.join(" & ") : "GrabFood/ShopeeFood";
 
     if (brand.ordering_status === "static_web") {
-      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em có ghé website của ${brand.display_name} (${brand.branch_count} chi nhánh tại ${cityLabel}) nhưng thấy chưa có luồng đặt món online đồng bộ về từng chi nhánh. Bên em chuyên triển khai Web/Zalo Mini App đặt món riêng cho chuỗi F&B giúp tăng đơn trực tiếp và giảm phụ thuộc phí sàn 25-30%. Em gửi anh/chị xem thử bản demo 3 phút nhé!`;
+      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy ${brand.display_name} (${brand.branch_count} chi nhánh tại ${cityLabel}) đang bán trên ${appText}, còn website hiện tại chưa có luồng đặt món online đồng bộ về từng chi nhánh. Bên em chuyên triển khai Web/Zalo Mini App đặt món riêng giúp chuỗi tăng đơn trực tiếp và giảm phụ thuộc phí sàn 25-30%. Em gửi anh/chị xem thử demo 3 phút nhé!`;
     }
     if (brand.ordering_status === "has_ordering") {
       const stackText = brand.tech_stack ? ` (${brand.tech_stack})` : "";
-      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy chuỗi mình (${brand.branch_count} chi nhánh tại ${cityLabel}) đã có kênh đặt món online${stackText}. Bên em có giải pháp tối ưu tỷ lệ chuyển đổi kết hợp Zalo Mini App & Loyalty đa chi nhánh cho chuỗi F&B. Nếu bên mình muốn tăng đơn trực tiếp và giữ chân khách cũ tốt hơn, anh/chị cho em gửi tài liệu tham khảo nhé!`;
+      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy chuỗi mình (${brand.branch_count} chi nhánh tại ${cityLabel}) đã bán trên ${appText} và có kênh đặt món online${stackText}. Bên em có giải pháp tối ưu tỷ lệ chuyển đổi kết hợp Zalo Mini App & Loyalty đa chi nhánh cho chuỗi F&B. Nếu bên mình muốn tăng đơn trực tiếp và giữ chân khách cũ tốt hơn, anh/chị cho em gửi tài liệu tham khảo nhé!`;
     }
-    return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy ${brand.display_name} hiện đã có ${brand.branch_count} chi nhánh tại ${cityLabel}, nhưng khách đặt giao hàng vẫn chủ yếu qua app giao đồ ăn (mất 25-30% chiết khấu) hoặc inbox thủ công. Bên em có giải pháp Web/Zalo Mini App đặt món riêng giúp chuỗi giữ trọn data khách và tiết kiệm chi phí sàn. Anh/chị cho em xin 10 phút gửi demo mẫu riêng cho ${brand.display_name} nhé!`;
+    return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy ${brand.display_name} hiện đã có ${brand.branch_count} chi nhánh tại ${cityLabel} và đang bán trên ${appText} (mất 25-30% chiết khấu sàn). Bên em có giải pháp Web/Zalo Mini App đặt món riêng giúp chuỗi chuyển khách quen về kênh riêng, giữ trọn data khách và tiết kiệm chi phí sàn. Anh/chị cho em xin 10 phút gửi demo mẫu riêng cho ${brand.display_name} nhé!`;
   };
 
   const handleCopyZaloPitch = async (
@@ -861,7 +870,23 @@ export function DashboardClient() {
                 ))}
               </select>
 
-              {(city || cuisine || tier || salesStatus || assignedTo || followUp || search) && (
+              <select
+                value={deliveryApp}
+                onChange={(e) => setDeliveryApp(e.target.value)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold focus:border-emerald-500 focus:outline-none ${
+                  deliveryApp
+                    ? "border-orange-400 bg-orange-50 text-orange-800"
+                    : "border-slate-200 bg-white text-slate-700"
+                }`}
+              >
+                <option value="">Tất cả Sàn giao đồ ăn</option>
+                <option value="any">Đang bán trên Grab / ShopeeFood</option>
+                <option value="both">Có mặt cả Grab &amp; ShopeeFood</option>
+                <option value="grabfood">Chỉ lọc có trên GrabFood</option>
+                <option value="shopeefood">Chỉ lọc có trên ShopeeFood</option>
+              </select>
+
+              {(city || cuisine || tier || salesStatus || assignedTo || followUp || deliveryApp || search) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -871,6 +896,7 @@ export function DashboardClient() {
                     setSalesStatus("");
                     setAssignedTo("");
                     setFollowUp("");
+                    setDeliveryApp("");
                     setSearch("");
                   }}
                   className="text-xs font-medium text-rose-600 hover:underline"
@@ -1032,6 +1058,40 @@ export function DashboardClient() {
                                   {brand.tech_stack}
                                 </span>
                               )}
+                              {brand.on_grabfood && (
+                                <a
+                                  href={
+                                    brand.grabfood_url ||
+                                    `https://www.google.com/search?q=${encodeURIComponent(
+                                      `site:food.grab.com/vn/vi/restaurant "${brand.display_name}"`
+                                    )}`
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-700"
+                                  title="Đang bán trên GrabFood — Click mở gian hàng"
+                                >
+                                  GrabFood{brand.grabfood_branches > 1 ? ` (${brand.grabfood_branches})` : ""}
+                                </a>
+                              )}
+                              {brand.on_shopeefood && (
+                                <a
+                                  href={
+                                    brand.shopeefood_url ||
+                                    `https://www.google.com/search?q=${encodeURIComponent(
+                                      `site:shopeefood.vn "${brand.display_name}"`
+                                    )}`
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-orange-600"
+                                  title="Đang bán trên ShopeeFood — Click mở gian hàng"
+                                >
+                                  ShopeeFood{brand.shopeefood_branches > 1 ? ` (${brand.shopeefood_branches})` : ""}
+                                </a>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
                               {brand.phone && (() => {
@@ -1110,6 +1170,38 @@ export function DashboardClient() {
                                 <MapPin className="h-3 w-3" />
                                 Maps
                               </a>
+                              {!brand.on_grabfood && (
+                                <a
+                                  href={`https://www.google.com/search?q=${encodeURIComponent(
+                                    `site:food.grab.com/vn/vi/restaurant "${brand.display_name}"`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-emerald-700 hover:bg-emerald-50"
+                                  title="Tra nhanh trên GrabFood"
+                                >
+                                  Tra Grab
+                                </a>
+                              )}
+                              {!brand.on_shopeefood && (
+                                <a
+                                  href={`https://shopeefood.vn/${
+                                    (brand.cities[0] || "").toLowerCase().includes("hà nội")
+                                      ? "ha-noi"
+                                      : "ho-chi-minh"
+                                  }/food/danh-sach-dia-diem-giao-tan-noi?q=${encodeURIComponent(
+                                    brand.display_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-orange-700 hover:bg-orange-50"
+                                  title="Tra nhanh trên ShopeeFood"
+                                >
+                                  Tra Shopee
+                                </a>
+                              )}
                             </div>
                           </div>
                         </td>

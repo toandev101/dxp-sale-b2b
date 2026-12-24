@@ -38,6 +38,7 @@ from .importer import (
     query_brand_stats,
 )
 from .osm_connector import fetch_osm_city
+from .delivery_apps_checker import check_delivery_apps_for_brands
 from .website_scanner import scan_brand_websites
 
 
@@ -325,6 +326,25 @@ def cmd_scan_websites(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_check_delivery_apps(args: argparse.Namespace) -> None:
+    db_url = _resolve_db_url(args.db)
+    res = check_delivery_apps_for_brands(
+        min_branches=args.min_branches,
+        max_brands=args.max_brands,
+        workers=args.workers,
+        mode=args.mode,
+        key_hubs=args.key_hubs,
+        only_unchecked=not args.recheck,
+        api_key=args.api_key,
+        database_url=db_url,
+    )
+    print(
+        f"[Delivery Apps ({args.db})] Done: checked={res['checked']}, "
+        f"on_grabfood={res['on_grabfood']}, on_shopeefood={res['on_shopeefood']}, "
+        f"on_both={res['on_both']}, errors={res['errors']}, queries_used={res['queries_used']}."
+    )
+
+
 def cmd_auto_assign_leads(args: argparse.Namespace) -> None:
     db_url = _resolve_db_url(args.db)
     key_hub_filter = (
@@ -553,6 +573,25 @@ def main() -> None:
     p_scan.add_argument("--key-hubs", action="store_true", help="Only scan clean chains in TP.HCM & Ha Noi")
     p_scan.add_argument("--only-unscanned", action="store_true", help="Only scan websites where tech_stack is empty")
     p_scan.set_defaults(func=cmd_scan_websites)
+
+    p_deliv = sub.add_parser(
+        "check-delivery-apps",
+        help="Check GrabFood & ShopeeFood presence via Serper Google Search API",
+    )
+    p_deliv.add_argument("--min-branches", type=int, default=3)
+    p_deliv.add_argument("--max-brands", type=int, default=200)
+    p_deliv.add_argument("--workers", type=int, default=8)
+    p_deliv.add_argument(
+        "--mode",
+        choices=["dual", "single"],
+        default="dual",
+        help="'dual' (2 queries/brand, max accuracy) or 'single' (1 query/brand, 2x coverage)",
+    )
+    p_deliv.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_deliv.add_argument("--key-hubs", action="store_true", help="Only check clean chains in TP.HCM & Ha Noi")
+    p_deliv.add_argument("--recheck", action="store_true", help="Re-check brands that already have delivery_checked_at")
+    p_deliv.add_argument("--api-key", default=None, help="Override SERPER_API_KEY from .env")
+    p_deliv.set_defaults(func=cmd_check_delivery_apps)
 
     p_assign = sub.add_parser("auto-assign-leads", help="Auto-assign top unassigned HCM/HN chains with phone to sales reps")
     p_assign.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")

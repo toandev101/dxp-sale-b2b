@@ -49,6 +49,7 @@ export function computeLeadScore(params: {
   phone?: string | null;
   avgRating?: number | null;
   totalVotes?: number;
+  onDeliveryApps?: boolean;
 }): number {
   const tierPoints: Record<BrandTier, number> = { A: 45, B: 35, C: 20, S2: 18, S1: 8 };
   const orderingPoints: Record<OrderingStatus, number> = {
@@ -70,6 +71,12 @@ export function computeLeadScore(params: {
     qualityPoints = 4;
   }
 
+  const deliveryBonus = params.onDeliveryApps
+    ? params.orderingStatus === "has_ordering"
+      ? 5
+      : 10
+    : 0;
+
   return Math.max(
     0,
     Math.min(
@@ -78,7 +85,8 @@ export function computeLeadScore(params: {
         orderingPoints[params.orderingStatus] +
         contactPoints +
         tractionPoints +
-        qualityPoints
+        qualityPoints +
+        deliveryBonus
     )
   );
 }

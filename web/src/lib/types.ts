@@ -33,6 +33,13 @@ export interface BrandRow {
   assigned_to_name: string | null;
   assigned_to_email: string | null;
   next_follow_up_at: string | null;
+  on_grabfood: boolean;
+  grabfood_url: string | null;
+  grabfood_branches: number;
+  on_shopeefood: boolean;
+  shopeefood_url: string | null;
+  shopeefood_branches: number;
+  delivery_checked_at: string | null;
   data_sources: string[];
   updated_at: string;
 }

@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS brands (
     sales_notes TEXT,
     assigned_to_user_id INTEGER,
     next_follow_up_at DATE,
+    on_grabfood BOOLEAN NOT NULL DEFAULT FALSE,
+    grabfood_url TEXT,
+    grabfood_branches INTEGER NOT NULL DEFAULT 0,
+    on_shopeefood BOOLEAN NOT NULL DEFAULT FALSE,
+    shopeefood_url TEXT,
+    shopeefood_branches INTEGER NOT NULL DEFAULT 0,
+    delivery_checked_at TIMESTAMPTZ,
     data_sources TEXT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
