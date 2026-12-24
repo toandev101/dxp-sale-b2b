@@ -9,6 +9,7 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Copy,
   Download,
   ExternalLink,
   Flame,
@@ -107,6 +108,7 @@ export function DashboardClient() {
 
   // Modals / Drawers
   const [selectedBrandId, setSelectedBrandId] = useState<number | null>(null);
+  const [copiedBrandId, setCopiedBrandId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [changePwOpen, setChangePwOpen] = useState(false);
   const [adminUsersOpen, setAdminUsersOpen] = useState(false);
@@ -336,6 +338,40 @@ export function DashboardClient() {
       return "0" + digits.slice(2);
     }
     return digits;
+  };
+
+  const buildZaloPitch = (brand: BrandRow) => {
+    const senderName =
+      currentUser?.full_name?.trim() ||
+      (currentUser?.email ? currentUser.email.split("@")[0] : "team Opero");
+    const cityLabel = brand.cities[0] || "Việt Nam";
+
+    if (brand.ordering_status === "static_web") {
+      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em có ghé website của ${brand.display_name} (${brand.branch_count} chi nhánh tại ${cityLabel}) nhưng thấy chưa có luồng đặt món online đồng bộ về từng chi nhánh. Bên em chuyên triển khai Web/Zalo Mini App đặt món riêng cho chuỗi F&B giúp tăng đơn trực tiếp và giảm phụ thuộc phí sàn 25-30%. Em gửi anh/chị xem thử bản demo 3 phút nhé!`;
+    }
+    if (brand.ordering_status === "has_ordering") {
+      const stackText = brand.tech_stack ? ` (${brand.tech_stack})` : "";
+      return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy chuỗi mình (${brand.branch_count} chi nhánh tại ${cityLabel}) đã có kênh đặt món online${stackText}. Bên em có giải pháp tối ưu tỷ lệ chuyển đổi kết hợp Zalo Mini App & Loyalty đa chi nhánh cho chuỗi F&B. Nếu bên mình muốn tăng đơn trực tiếp và giữ chân khách cũ tốt hơn, anh/chị cho em gửi tài liệu tham khảo nhé!`;
+    }
+    return `Chào anh/chị bên ${brand.display_name}, em là ${senderName} từ Opero (opero.vn). Em thấy ${brand.display_name} hiện đã có ${brand.branch_count} chi nhánh tại ${cityLabel}, nhưng khách đặt giao hàng vẫn chủ yếu qua app giao đồ ăn (mất 25-30% chiết khấu) hoặc inbox thủ công. Bên em có giải pháp Web/Zalo Mini App đặt món riêng giúp chuỗi giữ trọn data khách và tiết kiệm chi phí sàn. Anh/chị cho em xin 10 phút gửi demo mẫu riêng cho ${brand.display_name} nhé!`;
+  };
+
+  const handleCopyZaloPitch = async (
+    e: React.MouseEvent,
+    brand: BrandRow
+  ) => {
+    e.stopPropagation();
+    const text = buildZaloPitch(brand);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedBrandId(brand.id);
+      setTimeout(() => {
+        setCopiedBrandId((prev) => (prev === brand.id ? null : prev));
+      }, 2000);
+    } catch {
+      // Fallback for older browsers
+      window.prompt("Copy mẫu tin nhắn Zalo:", text);
+    }
   };
 
   const summary = data?.summary;
@@ -1013,6 +1049,28 @@ export function DashboardClient() {
                                   </>
                                 );
                               })()}
+                              <button
+                                type="button"
+                                onClick={(e) => handleCopyZaloPitch(e, brand)}
+                                className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold ring-1 transition ${
+                                  copiedBrandId === brand.id
+                                    ? "bg-emerald-600 text-white ring-emerald-600"
+                                    : "bg-violet-50 text-violet-700 ring-violet-200 hover:bg-violet-100"
+                                }`}
+                                title="Copy tin nhắn Zalo cá nhân hóa theo chuỗi này"
+                              >
+                                {copiedBrandId === brand.id ? (
+                                  <>
+                                    <Check className="h-3 w-3" />
+                                    Đã copy
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Mẫu Zalo
+                                  </>
+                                )}
+                              </button>
                               {brand.website && (
                                 <a
                                   href={brand.website}

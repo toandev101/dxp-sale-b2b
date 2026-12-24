@@ -163,6 +163,7 @@ def scan_brand_websites(
     workers: int = 12,
     database_url: str = DATABASE_URL,
     key_hubs: bool = False,
+    only_unscanned: bool = False,
 ) -> Dict[str, int]:
     key_hub_filter = (
         "AND cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[] "
@@ -170,6 +171,7 @@ def scan_brand_websites(
         if key_hubs
         else ""
     )
+    unscanned_filter = "AND (tech_stack IS NULL OR tech_stack = '')" if only_unscanned else ""
     with get_connection(database_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -180,6 +182,7 @@ def scan_brand_websites(
                   AND website IS NOT NULL
                   AND website <> ''
                   {key_hub_filter}
+                  {unscanned_filter}
                 ORDER BY branch_count DESC, lead_score DESC
                 LIMIT %s
                 """,

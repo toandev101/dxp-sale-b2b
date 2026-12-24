@@ -314,6 +314,7 @@ def cmd_scan_websites(args: argparse.Namespace) -> None:
         workers=args.workers,
         database_url=db_url,
         key_hubs=args.key_hubs,
+        only_unscanned=args.only_unscanned,
     )
     print(
         f"Website scan complete ({args.db}, {res['scanned']} sites): "
@@ -550,6 +551,7 @@ def main() -> None:
     p_scan.add_argument("--workers", type=int, default=12)
     p_scan.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
     p_scan.add_argument("--key-hubs", action="store_true", help="Only scan clean chains in TP.HCM & Ha Noi")
+    p_scan.add_argument("--only-unscanned", action="store_true", help="Only scan websites where tech_stack is empty")
     p_scan.set_defaults(func=cmd_scan_websites)
 
     p_assign = sub.add_parser("auto-assign-leads", help="Auto-assign top unassigned HCM/HN chains with phone to sales reps")
