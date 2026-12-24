@@ -95,11 +95,11 @@ export function DashboardClient() {
   const [error, setError] = useState<string | null>(null);
   const [showCharts, setShowCharts] = useState(true);
 
-  // Filters — default minBranches = 3 (Tier A starts from 3 branches)
+  // Filters — default minBranches = 3 (Tier A+) & focus on TP.HCM & Ha Noi
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [minBranches, setMinBranches] = useState<number>(3);
-  const [city, setCity] = useState("");
+  const [city, setCity] = useState("KEY_HUBS");
   const [cuisine, setCuisine] = useState("");
   const [tier, setTier] = useState("");
   const [salesStatus, setSalesStatus] = useState("");
@@ -849,8 +849,8 @@ export function DashboardClient() {
                 onChange={(e) => setCity(e.target.value)}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
               >
-                <option value="">Tất cả Tỉnh/TP</option>
-                <option value="KEY_HUBS">Khu vực trọng điểm (HCM &amp; HN)</option>
+                <option value="KEY_HUBS">Khu vực trọng điểm (HCM &amp; HN • Mặc định)</option>
+                <option value="">Toàn quốc (Tất cả Tỉnh/TP)</option>
                 {(data?.filters.cities ?? []).map((c) => (
                   <option key={c} value={c}>
                     {c}

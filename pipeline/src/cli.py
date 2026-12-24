@@ -386,6 +386,7 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
     """
     Search Google Places Text Search for top distinctive 2-branch (S2) brands in HCM & HN
     to discover missing branches and graduate hidden chains into Tier A (>= 3 branches).
+    Tracks s2_checked_at so re-runs never waste Google Places API quota on already-checked S2 brands.
     """
     db_url = _resolve_db_url(args.db)
     city_filter = (
@@ -393,6 +394,7 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
         if args.key_hubs
         else ""
     )
+    unchecked_filter = "" if args.recheck else "AND s2_checked_at IS NULL"
 
     with get_connection(db_url) as conn:
         with conn.cursor() as cur:
@@ -403,6 +405,7 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
                 WHERE branch_count = 2
                   AND chain_confidence NOT IN ('not_a_chain', 'low')
                   {city_filter}
+                  {unchecked_filter}
                 ORDER BY
                     (website IS NOT NULL AND website <> '') DESC,
                     (phone IS NOT NULL AND phone <> '') DESC,
@@ -410,29 +413,49 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
                     id ASC
                 LIMIT %s
                 """,
-                (args.max_brands * 3,),
+                (args.max_brands * 4,),
             )
             candidates = cur.fetchall()
 
     selected = []
+    skipped_noise_ids = []
     for bid, dname, norm, web, cities in candidates:
-        if is_generic_or_coincidental_name(norm, web):
+        if (
+            is_generic_or_coincidental_name(norm, web)
+            or norm.startswith(("karaoke", "sieu thi"))
+            or len(norm.replace(" ", "")) < 4
+        ):
+            skipped_noise_ids.append(bid)
             continue
-        # Require at least 4 chars so we don't search ambiguous tiny acronyms
-        if len(norm.replace(" ", "")) < 4:
-            continue
-        primary_city = (cities or ["TP. Hồ Chí Minh"])[0]
+        # Prefer TP. Hồ Chí Minh or Hà Nội when in --key-hubs mode
+        city_list = cities or ["TP. Hồ Chí Minh"]
+        if args.key_hubs:
+            primary_city = next(
+                (c for c in city_list if c in ("TP. Hồ Chí Minh", "Hà Nội")),
+                city_list[0],
+            )
+        else:
+            primary_city = city_list[0]
         selected.append((bid, dname, primary_city))
         if len(selected) >= args.max_brands:
             break
 
+    if skipped_noise_ids:
+        with get_connection(db_url) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE brands SET s2_checked_at = NOW(), chain_confidence = 'low' WHERE id = ANY(%s) AND chain_confidence NOT IN ('verified', 'not_a_chain')",
+                    (skipped_noise_ids,),
+                )
+            conn.commit()
+
     if not selected:
-        print("[S2 Discovery] No clean S2 candidates found.", flush=True)
+        print("[S2 Discovery] No clean unchecked S2 candidates found.", flush=True)
         return
 
     queries = [f"{dname} {city}" for _bid, dname, city in selected]
     print(
-        f"[S2 Discovery ({args.db})] Checking {len(queries)} distinctive 2-branch brands via Google Text Search...",
+        f"[S2 Discovery ({args.db})] Checking {len(queries)} distinctive unchecked 2-branch brands via Google Text Search (skipped {len(skipped_noise_ids)} noise)...",
         flush=True,
     )
     branches = fetch_google_places_text(
@@ -450,6 +473,10 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
     with get_connection(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
+                "UPDATE brands SET s2_checked_at = NOW() WHERE id = ANY(%s)",
+                (selected_ids,),
+            )
+            cur.execute(
                 """
                 SELECT display_name, branch_count
                 FROM brands
@@ -459,13 +486,14 @@ def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
                 (selected_ids,),
             )
             promoted = cur.fetchall()
+        conn.commit()
 
     print(
         f"[S2 Discovery ({args.db})] Imported {res['upserted_branches']} branches; "
         f"promoted {len(promoted)}/{len(selected)} S2 brands into Tier A (>= 3 branches)!",
         flush=True,
     )
-    for name, bcnt in promoted[:30]:
+    for name, bcnt in promoted[:35]:
         print(f"  ^ PROMOTED: {name} -> {bcnt} branches", flush=True)
 
 
@@ -755,6 +783,7 @@ def main() -> None:
     p_s2.add_argument("--max-brands", type=int, default=120)
     p_s2.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
     p_s2.add_argument("--key-hubs", action="store_true")
+    p_s2.add_argument("--recheck", action="store_true", help="Re-check S2 brands already marked s2_checked_at")
     p_s2.add_argument("--api-key", default=None)
     p_s2.set_defaults(func=cmd_discover_s2_chains)
 

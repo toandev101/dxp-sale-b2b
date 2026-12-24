@@ -127,6 +127,32 @@ export async function GET(request: NextRequest) {
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
+    // Scope summary KPI cards & charts to the active region (KEY_HUBS / city) and confidence filter
+    const scopeConds: string[] = [];
+    const scopeVals: unknown[] = [];
+    if (city === "KEY_HUBS") {
+      scopeConds.push(`b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]`);
+    } else if (city) {
+      scopeVals.push(city);
+      scopeConds.push(`$${scopeVals.length} = ANY(b.cities)`);
+    }
+    if (confidence === "high_only") {
+      scopeConds.push(`b.chain_confidence IN ('verified', 'high')`);
+    } else if (confidence === "active") {
+      scopeConds.push(`b.chain_confidence NOT IN ('not_a_chain', 'low')`);
+    } else if (confidence === "low") {
+      scopeConds.push(`b.chain_confidence = 'low'`);
+    } else if (confidence === "not_a_chain") {
+      scopeConds.push(`b.chain_confidence = 'not_a_chain'`);
+    } else if (confidence === "verified") {
+      scopeConds.push(`b.chain_confidence = 'verified'`);
+    }
+
+    const scopeWhereSql = scopeConds.length > 0 ? `WHERE ${scopeConds.join(" AND ")}` : "";
+    const scopeAndSql = scopeConds.length > 0 ? `AND ${scopeConds.join(" AND ")}` : "";
+    const minBrParamIdx = scopeVals.length + 1;
+    const summaryAndChartVals = [...scopeVals, minBranches];
+
     const [brandsRes, summaryRes, filtersRes, salesRepsRes, salesKpiRes, byCityRes, byTierRes, byCuisineRes] =
       await Promise.all([
         pool.query(
@@ -182,16 +208,17 @@ export async function GET(request: NextRequest) {
         pool.query(
           `
           SELECT
-            COUNT(*) FILTER (WHERE branch_count >= $1)::INT AS qualifying_brands,
+            COUNT(*) FILTER (WHERE b.branch_count >= $${minBrParamIdx})::INT AS qualifying_brands,
             COUNT(*)::INT AS total_brands,
-            COALESCE(SUM(branch_count) FILTER (WHERE branch_count >= $1), 0)::INT AS qualifying_branches,
-            COALESCE(SUM(branch_count), 0)::INT AS total_branches,
-            COUNT(*) FILTER (WHERE tier = 'A')::INT AS tier_a_count,
-            ROUND(AVG(lead_score) FILTER (WHERE branch_count >= $1)::NUMERIC, 1)::FLOAT AS avg_lead_score,
-            ROUND(AVG(avg_rating) FILTER (WHERE branch_count >= $1)::NUMERIC, 2)::FLOAT AS avg_rating
-          FROM brands
+            COALESCE(SUM(b.branch_count) FILTER (WHERE b.branch_count >= $${minBrParamIdx}), 0)::INT AS qualifying_branches,
+            COALESCE(SUM(b.branch_count), 0)::INT AS total_branches,
+            COUNT(*) FILTER (WHERE b.tier = 'A')::INT AS tier_a_count,
+            ROUND(AVG(b.lead_score) FILTER (WHERE b.branch_count >= $${minBrParamIdx})::NUMERIC, 1)::FLOAT AS avg_lead_score,
+            ROUND(AVG(b.avg_rating) FILTER (WHERE b.branch_count >= $${minBrParamIdx})::NUMERIC, 2)::FLOAT AS avg_rating
+          FROM brands b
+          ${scopeWhereSql}
           `,
-          [minBranches]
+          summaryAndChartVals
         ),
         pool.query(
           `
@@ -240,37 +267,43 @@ export async function GET(request: NextRequest) {
             COUNT(*)::INT AS branches
           FROM branches br
           JOIN brands b ON b.id = br.brand_id
-          WHERE b.branch_count >= $1 AND br.city IS NOT NULL AND br.city <> ''
+          WHERE b.branch_count >= $${minBrParamIdx}
+            AND br.city IS NOT NULL AND br.city <> ''
+            ${city === "KEY_HUBS" ? "AND br.city IN ('TP. Hồ Chí Minh', 'Hà Nội')" : ""}
+            ${scopeAndSql}
           GROUP BY br.city
           ORDER BY branches DESC, brands DESC
           LIMIT 8
           `,
-          [minBranches]
+          summaryAndChartVals
         ),
         pool.query(
           `
           SELECT
-            tier,
+            b.tier,
             COUNT(*)::INT AS brands,
-            COALESCE(SUM(branch_count), 0)::INT AS branches
-          FROM brands
-          GROUP BY tier
-          ORDER BY CASE tier WHEN 'A' THEN 1 WHEN 'B' THEN 2 WHEN 'C' THEN 3 WHEN 'S2' THEN 4 ELSE 5 END
-          `
+            COALESCE(SUM(b.branch_count), 0)::INT AS branches
+          FROM brands b
+          ${scopeWhereSql}
+          GROUP BY b.tier
+          ORDER BY CASE b.tier WHEN 'A' THEN 1 WHEN 'B' THEN 2 WHEN 'C' THEN 3 WHEN 'S2' THEN 4 ELSE 5 END
+          `,
+          scopeVals
         ),
         pool.query(
           `
           SELECT
             cu AS label,
             COUNT(*)::INT AS brands,
-            COALESCE(SUM(branch_count), 0)::INT AS branches
-          FROM brands, UNNEST(cuisines) AS cu
-          WHERE branch_count >= $1
+            COALESCE(SUM(b.branch_count), 0)::INT AS branches
+          FROM brands b, UNNEST(b.cuisines) AS cu
+          WHERE b.branch_count >= $${minBrParamIdx}
+            ${scopeAndSql}
           GROUP BY cu
           ORDER BY brands DESC, branches DESC
           LIMIT 8
           `,
-          [minBranches]
+          summaryAndChartVals
         ),
       ]);
 
