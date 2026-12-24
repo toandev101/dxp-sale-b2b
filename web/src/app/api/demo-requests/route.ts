@@ -1,5 +1,10 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
+import {
+  dispatchDemoLeadAlert,
+  notifyPendingDemoRequests,
+} from "@/lib/notifications";
 
 const ENSURE_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS demo_requests (
@@ -15,14 +20,31 @@ const ENSURE_TABLE_SQL = `
     notes TEXT,
     source TEXT,
     status TEXT NOT NULL DEFAULT 'new',
+    notified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  ALTER TABLE demo_requests ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ;
 `;
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-webhook-secret",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
 
 export async function GET(request: NextRequest) {
   try {
     await pool.query(ENSURE_TABLE_SQL);
+
+    // Opportunistically flush any leads inserted directly into Postgres without webhook
+    notifyPendingDemoRequests().catch((err) => {
+      console.error("[api/demo-requests] notifyPending background error:", err);
+    });
 
     const { searchParams } = request.nextUrl;
     const q = (searchParams.get("q") || "").trim();
@@ -105,6 +127,87 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       { error: "Không thể tải danh sách yêu cầu Demo" },
       { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const webhookSecret = process.env.DEMO_WEBHOOK_SECRET;
+    if (webhookSecret) {
+      const provided =
+        request.headers.get("x-webhook-secret") ||
+        request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+        "";
+      if (provided !== webhookSecret) {
+        return NextResponse.json(
+          { error: "Unauthorized webhook secret" },
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+    }
+
+    await pool.query(ENSURE_TABLE_SQL);
+    const body = (await request.json()) as Record<string, unknown>;
+
+    const fullName = String(body.full_name || body.fullName || body.name || "").trim();
+    const email = String(body.email || "").trim();
+    const company = String(body.company || body.brand || body.business_name || "").trim();
+    const phone = String(body.phone || body.tel || "").trim() || null;
+    const businessType = String(body.business_type || body.businessType || "").trim() || null;
+    const jobTitle = String(body.job_title || body.jobTitle || "").trim() || null;
+    const locations = String(body.locations || body.branches || "").trim() || null;
+    const notes = String(body.notes || body.message || "").trim() || null;
+    const source = String(body.source || "webhook").trim() || "webhook";
+    const requestId =
+      String(body.request_id || body.requestId || "").trim() ||
+      `DEMO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    if (!fullName || !email || !company) {
+      return NextResponse.json(
+        { error: "Thiếu thông tin bắt buộc: full_name, email, company" },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+
+    const inserted = await pool.query(
+      `
+      INSERT INTO demo_requests (
+        request_id, full_name, phone, email, company,
+        business_type, job_title, locations, notes, source,
+        status, notified_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'new', NOW())
+      ON CONFLICT (request_id) DO UPDATE SET
+        updated_at = NOW()
+      RETURNING *
+      `,
+      [
+        requestId,
+        fullName,
+        phone,
+        email,
+        company,
+        businessType,
+        jobTitle,
+        locations,
+        notes,
+        source,
+      ]
+    );
+
+    const lead = inserted.rows[0];
+    const notifications = await dispatchDemoLeadAlert(lead);
+
+    return NextResponse.json(
+      { ok: true, request: lead, notifications },
+      { status: 201, headers: CORS_HEADERS }
+    );
+  } catch (err) {
+    console.error("[api/demo-requests] POST error:", err);
+    return NextResponse.json(
+      { error: "Không thể tạo yêu cầu Demo" },
+      { status: 500, headers: CORS_HEADERS }
     );
   }
 }

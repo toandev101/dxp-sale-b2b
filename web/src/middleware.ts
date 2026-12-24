@@ -51,11 +51,14 @@ async function verifyTokenEdge(token: string): Promise<boolean> {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Public auth endpoints & login page
+  // Public auth endpoints, login page, and inbound demo webhook / cron
   if (
     pathname === "/login" ||
     pathname === "/api/auth/login" ||
-    pathname === "/api/auth/logout"
+    pathname === "/api/auth/logout" ||
+    pathname === "/api/demo-requests/notify-pending" ||
+    (pathname === "/api/demo-requests" &&
+      (request.method === "POST" || request.method === "OPTIONS"))
   ) {
     return NextResponse.next();
   }
