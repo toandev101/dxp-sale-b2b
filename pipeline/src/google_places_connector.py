@@ -70,6 +70,36 @@ INCLUDED_FNB_TYPES = [
 
 LEGACY_FNB_TYPES = ["restaurant", "cafe", "bakery", "meal_takeaway", "meal_delivery", "bar"]
 
+CHAIN_KEYWORD_PRESETS: Dict[str, List[str]] = {
+    "fnb_chains": [
+        "bbq",
+        "lẩu",
+        "trà sữa",
+        "cà phê",
+        "sushi",
+        "cá hồi",
+        "cơm tấm",
+        "bánh ngọt",
+        "mì cay",
+        "gà rán",
+        "pizza",
+        "bún đậu",
+        "bánh mì",
+        "matcha",
+        "dimsum",
+    ],
+    "top_chains": [
+        "bbq",
+        "lẩu",
+        "trà sữa",
+        "sushi",
+        "cơm tấm",
+        "bánh ngọt",
+        "mì cay",
+        "gà rán",
+    ],
+}
+
 FIELD_MASK_PRO = ",".join(
     [
         "places.id",
@@ -200,18 +230,32 @@ def _fetch_city_legacy(
     delay_seconds: float,
     max_pages: int = 3,
     place_types: Optional[List[str]] = None,
+    rankby: str = "prominence",
+    keywords: Optional[List[str]] = None,
 ) -> List[NormalizedBranch]:
+    """
+    Legacy Nearby Search collector supporting:
+      - Standard radius + prominence (with adaptive quadtree subdivision up to max_depth)
+      - rankby='distance' (omits radius, returns 60 nearest outlets from each fine grid center — catches alley & new shops!)
+      - keywords=['bbq', 'sushi', ...] (each keyword gets its own 60-result ceiling per cell!)
+    """
     spec = VIETNAM_CITIES[city_key]
     queue: deque[GridCell] = deque(generate_grid_cells(city_key, step_km=step_km))
     deduped: Dict[str, NormalizedBranch] = {}
     requests_made = 0
-    active_types = place_types or LEGACY_FNB_TYPES
+
+    # When keywords are provided, iterate over keywords (type='food' or omitted) instead of broad types
+    search_slices: List[tuple[Optional[str], Optional[str]]] = (
+        [(None, kw) for kw in keywords]
+        if keywords
+        else [(pt, None) for pt in (place_types or LEGACY_FNB_TYPES)]
+    )
 
     while queue and requests_made < max_cells:
         cell = queue.popleft()
         cell_hit_cap = False
 
-        for place_type in active_types:
+        for place_type, kw in search_slices:
             if requests_made >= max_cells:
                 break
 
@@ -221,15 +265,22 @@ def _fetch_city_legacy(
                 if next_token:
                     # Google Places requires ~2s delay before next_page_token becomes valid
                     time.sleep(2.1)
-                    params = {"pagetoken": next_token, "key": key}
+                    params: Dict[str, str] = {"pagetoken": next_token, "key": key}
                 else:
                     params = {
                         "location": f"{cell.center_lat},{cell.center_lng}",
-                        "radius": str(cell.radius_m),
-                        "type": place_type,
                         "language": "vi",
                         "key": key,
                     }
+                    if rankby == "distance":
+                        params["rankby"] = "distance"
+                    else:
+                        params["radius"] = str(cell.radius_m)
+
+                    if place_type:
+                        params["type"] = place_type
+                    if kw:
+                        params["keyword"] = kw
 
                 resp = None
                 for attempt in range(3):
@@ -245,16 +296,19 @@ def _fetch_city_legacy(
                 payload = resp.json()
                 status = payload.get("status")
 
-                # Handle occasional INVALID_REQUEST when token isn't ready yet
-                if status == "INVALID_REQUEST" and next_token:
-                    time.sleep(2.0)
-                    resp = client.get(NEARBY_SEARCH_LEGACY_URL, params=params)
-                    resp.raise_for_status()
-                    payload = resp.json()
-                    status = payload.get("status")
+                # Handle occasional INVALID_REQUEST (token warming) or transient Google INTERNAL/UNKNOWN_ERROR
+                if status in ("INVALID_REQUEST", "INTERNAL", "UNKNOWN_ERROR"):
+                    for _retry in range(2):
+                        time.sleep(2.5)
+                        resp = client.get(NEARBY_SEARCH_LEGACY_URL, params=params)
+                        resp.raise_for_status()
+                        payload = resp.json()
+                        status = payload.get("status")
+                        if status in ("OK", "ZERO_RESULTS"):
+                            break
 
                 if status not in ("OK", "ZERO_RESULTS"):
-                    if status == "INVALID_REQUEST" and next_token:
+                    if status in ("INVALID_REQUEST", "INTERNAL", "UNKNOWN_ERROR"):
                         break
                     raise RuntimeError(
                         f"Google Places Legacy error: {status} - {payload.get('error_message', '')}"
@@ -280,7 +334,8 @@ def _fetch_city_legacy(
             if delay_seconds > 0:
                 time.sleep(delay_seconds)
 
-        if cell_hit_cap and cell.depth < max_depth:
+        # Adaptive quadtree subdivision only applies in radius/prominence mode
+        if rankby != "distance" and cell_hit_cap and cell.depth < max_depth:
             for sub in subdivide_cell(cell):
                 queue.append(sub)
 
@@ -297,11 +352,12 @@ def fetch_google_places_city(
     mode: str = "pro",
     max_pages: int = 3,
     place_types: Optional[List[str]] = None,
+    rankby: str = "prominence",
+    keywords: Optional[List[str]] = None,
 ) -> List[NormalizedBranch]:
     """
     Adaptive Geo-Grid collector using official Google Places API.
-    Automatically tries Places API (New) and seamlessly falls back to
-    Places API (Legacy) if the project has Legacy enabled instead of New.
+    Supports rankby='distance' (350m fine district sweeps) and keyword-targeted grids.
     """
     key = (api_key or GOOGLE_PLACES_API_KEY or "").strip()
     if not key:
@@ -312,6 +368,23 @@ def fetch_google_places_city(
         raise ValueError(
             f"Unknown city '{city_key}'. Supported: {', '.join(sorted(VIETNAM_CITIES))}"
         )
+
+    # rankby=distance and keyword grid use Legacy Nearby Search directly
+    if rankby == "distance" or keywords:
+        with httpx.Client(timeout=30) as client:
+            return _fetch_city_legacy(
+                client=client,
+                city_key=city_key,
+                key=key,
+                step_km=step_km,
+                max_cells=max_cells,
+                max_depth=max_depth,
+                delay_seconds=delay_seconds,
+                max_pages=max_pages,
+                place_types=place_types,
+                rankby=rankby,
+                keywords=keywords,
+            )
 
     spec = VIETNAM_CITIES[city_key]
     queue: deque[GridCell] = deque(generate_grid_cells(city_key, step_km=step_km))

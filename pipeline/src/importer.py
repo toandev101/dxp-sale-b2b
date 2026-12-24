@@ -101,6 +101,7 @@ def _recompute_brand_enrichment(
         )
 
     rows = cur.fetchall()
+    update_batch = []
     for (
         brand_id, normalized_name, branch_count, avg_rating, total_votes,
         website, phone, existing_ordering, tech_stack, existing_conf,
@@ -129,7 +130,10 @@ def _recompute_brand_enrichment(
             avg_rating=avg_rating,
             total_votes=total_votes or 0,
         )
-        cur.execute(
+        update_batch.append((tier, ordering_status, confidence, lead_score, brand_id))
+
+    if update_batch:
+        cur.executemany(
             """
             UPDATE brands
             SET tier = %s,
@@ -139,7 +143,7 @@ def _recompute_brand_enrichment(
                 updated_at = NOW()
             WHERE id = %s
             """,
-            (tier, ordering_status, confidence, lead_score, brand_id),
+            update_batch,
         )
     return len(rows)
 
@@ -184,97 +188,106 @@ def import_branches(
 
     with get_connection(database_url) as conn:
         with conn.cursor() as cur:
-            brand_cache: Dict[str, int] = {}
-
+            # 1. Batch upsert unique brands first (fast over remote Neon)
+            unique_brands: Dict[str, str] = {}
             for branch in branches:
-                brand_id = brand_cache.get(branch.brand_normalized_name)
-                if brand_id is None:
-                    cur.execute(
-                        """
-                        INSERT INTO brands (normalized_name, display_name)
-                        VALUES (%s, %s)
-                        ON CONFLICT (normalized_name)
-                        DO UPDATE SET updated_at = NOW()
-                        RETURNING id
-                        """,
-                        (branch.brand_normalized_name, branch.brand_display_name),
-                    )
-                    brand_id = cur.fetchone()[0]
-                    brand_cache[branch.brand_normalized_name] = brand_id
+                unique_brands.setdefault(branch.brand_normalized_name, branch.brand_display_name)
 
-                affected_brand_ids.add(brand_id)
+            cur.executemany(
+                """
+                INSERT INTO brands (normalized_name, display_name)
+                VALUES (%s, %s)
+                ON CONFLICT (normalized_name)
+                DO UPDATE SET updated_at = NOW()
+                """,
+                list(unique_brands.items()),
+            )
 
-                cur.execute(
-                    """
-                    INSERT INTO branches (
-                        merchant_id, brand_id, source, full_name, chain_name, branch_name,
-                        address, city, city_id, latitude, longitude,
-                        rating, vote_count, cuisines, phone, website, photo_url, grab_url, raw_payload,
-                        updated_at
-                    )
-                    VALUES (
-                        %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s,
-                        NOW()
-                    )
-                    ON CONFLICT (merchant_id)
-                    DO UPDATE SET
-                        brand_id = EXCLUDED.brand_id,
-                        source = EXCLUDED.source,
-                        full_name = EXCLUDED.full_name,
-                        chain_name = COALESCE(EXCLUDED.chain_name, branches.chain_name),
-                        branch_name = COALESCE(EXCLUDED.branch_name, branches.branch_name),
-                        address = COALESCE(EXCLUDED.address, branches.address),
-                        city = CASE
-                            WHEN branches.city_id IS NOT NULL AND branches.city_id < 100
-                                 AND (EXCLUDED.city_id IS NULL OR EXCLUDED.city_id >= 100)
-                            THEN branches.city
-                            ELSE COALESCE(EXCLUDED.city, branches.city)
-                        END,
-                        city_id = CASE
-                            WHEN branches.city_id IS NOT NULL AND branches.city_id < 100
-                                 AND (EXCLUDED.city_id IS NULL OR EXCLUDED.city_id >= 100)
-                            THEN branches.city_id
-                            ELSE COALESCE(EXCLUDED.city_id, branches.city_id)
-                        END,
-                        latitude = COALESCE(EXCLUDED.latitude, branches.latitude),
-                        longitude = COALESCE(EXCLUDED.longitude, branches.longitude),
-                        rating = COALESCE(EXCLUDED.rating, branches.rating),
-                        vote_count = GREATEST(EXCLUDED.vote_count, branches.vote_count),
-                        cuisines = CASE
-                            WHEN cardinality(EXCLUDED.cuisines) > 0 THEN EXCLUDED.cuisines
-                            ELSE branches.cuisines
-                        END,
-                        phone = COALESCE(EXCLUDED.phone, branches.phone),
-                        website = COALESCE(EXCLUDED.website, branches.website),
-                        photo_url = COALESCE(EXCLUDED.photo_url, branches.photo_url),
-                        grab_url = COALESCE(EXCLUDED.grab_url, branches.grab_url),
-                        raw_payload = EXCLUDED.raw_payload,
-                        updated_at = NOW()
-                    """,
-                    (
-                        branch.merchant_id,
-                        brand_id,
-                        branch.source,
-                        branch.full_name,
-                        branch.chain_name,
-                        branch.branch_name,
-                        branch.address,
-                        branch.city,
-                        branch.city_id,
-                        branch.latitude,
-                        branch.longitude,
-                        branch.rating,
-                        branch.vote_count,
-                        branch.cuisines,
-                        branch.phone,
-                        branch.website,
-                        branch.photo_url,
-                        branch.grab_url,
-                        Jsonb(branch.raw_payload),
-                    ),
+            cur.execute(
+                "SELECT normalized_name, id FROM brands WHERE normalized_name = ANY(%s)",
+                (list(unique_brands.keys()),),
+            )
+            brand_cache: Dict[str, int] = dict(cur.fetchall())
+            affected_brand_ids = set(brand_cache.values())
+
+            # 2. Batch upsert branches using psycopg3 pipelined executemany
+            branch_rows = [
+                (
+                    branch.merchant_id,
+                    brand_cache[branch.brand_normalized_name],
+                    branch.source,
+                    branch.full_name,
+                    branch.chain_name,
+                    branch.branch_name,
+                    branch.address,
+                    branch.city,
+                    branch.city_id,
+                    branch.latitude,
+                    branch.longitude,
+                    branch.rating,
+                    branch.vote_count,
+                    branch.cuisines,
+                    branch.phone,
+                    branch.website,
+                    branch.photo_url,
+                    branch.grab_url,
+                    Jsonb(branch.raw_payload),
                 )
+                for branch in branches
+                if branch.brand_normalized_name in brand_cache
+            ]
+
+            cur.executemany(
+                """
+                INSERT INTO branches (
+                    merchant_id, brand_id, source, full_name, chain_name, branch_name,
+                    address, city, city_id, latitude, longitude,
+                    rating, vote_count, cuisines, phone, website, photo_url, grab_url, raw_payload,
+                    updated_at
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s,
+                    NOW()
+                )
+                ON CONFLICT (merchant_id)
+                DO UPDATE SET
+                    brand_id = EXCLUDED.brand_id,
+                    source = EXCLUDED.source,
+                    full_name = EXCLUDED.full_name,
+                    chain_name = COALESCE(EXCLUDED.chain_name, branches.chain_name),
+                    branch_name = COALESCE(EXCLUDED.branch_name, branches.branch_name),
+                    address = COALESCE(EXCLUDED.address, branches.address),
+                    city = CASE
+                        WHEN branches.city_id IS NOT NULL AND branches.city_id < 100
+                             AND (EXCLUDED.city_id IS NULL OR EXCLUDED.city_id >= 100)
+                        THEN branches.city
+                        ELSE COALESCE(EXCLUDED.city, branches.city)
+                    END,
+                    city_id = CASE
+                        WHEN branches.city_id IS NOT NULL AND branches.city_id < 100
+                             AND (EXCLUDED.city_id IS NULL OR EXCLUDED.city_id >= 100)
+                        THEN branches.city_id
+                        ELSE COALESCE(EXCLUDED.city_id, branches.city_id)
+                    END,
+                    latitude = COALESCE(EXCLUDED.latitude, branches.latitude),
+                    longitude = COALESCE(EXCLUDED.longitude, branches.longitude),
+                    rating = COALESCE(EXCLUDED.rating, branches.rating),
+                    vote_count = GREATEST(EXCLUDED.vote_count, branches.vote_count),
+                    cuisines = CASE
+                        WHEN cardinality(EXCLUDED.cuisines) > 0 THEN EXCLUDED.cuisines
+                        ELSE branches.cuisines
+                    END,
+                    phone = COALESCE(EXCLUDED.phone, branches.phone),
+                    website = COALESCE(EXCLUDED.website, branches.website),
+                    photo_url = COALESCE(EXCLUDED.photo_url, branches.photo_url),
+                    grab_url = COALESCE(EXCLUDED.grab_url, branches.grab_url),
+                    raw_payload = EXCLUDED.raw_payload,
+                    updated_at = NOW()
+                """,
+                branch_rows,
+            )
 
             affected_list = list(affected_brand_ids)
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 
 const ALLOWED_SORT_FIELDS: Record<string, string> = {
@@ -28,90 +29,110 @@ export async function GET(request: NextRequest) {
     const tier = (searchParams.get("tier") || "").trim();
     const salesStatus = (searchParams.get("salesStatus") || "").trim();
     const confidence = (searchParams.get("confidence") || "active").trim();
+    const assignedTo = (searchParams.get("assignedTo") || "").trim();
     const sortByKey = searchParams.get("sortBy") || "branch_count";
     const sortBy = ALLOWED_SORT_FIELDS[sortByKey] || "branch_count";
     const sortDir = searchParams.get("sortDir") === "asc" ? "ASC" : "DESC";
 
-    const conditions: string[] = ["branch_count >= $1"];
+    const conditions: string[] = ["b.branch_count >= $1"];
     const values: unknown[] = [minBranches];
     let idx = 2;
 
     if (q) {
       conditions.push(
-        `(display_name ILIKE $${idx} OR normalized_name ILIKE $${idx} OR COALESCE(phone, '') ILIKE $${idx} OR COALESCE(website, '') ILIKE $${idx} OR array_to_string(cuisines, ' ') ILIKE $${idx} OR array_to_string(cities, ' ') ILIKE $${idx})`
+        `(b.display_name ILIKE $${idx} OR b.normalized_name ILIKE $${idx} OR COALESCE(b.phone, '') ILIKE $${idx} OR COALESCE(b.website, '') ILIKE $${idx} OR array_to_string(b.cuisines, ' ') ILIKE $${idx} OR array_to_string(b.cities, ' ') ILIKE $${idx})`
       );
       values.push(`%${q}%`);
       idx++;
     }
 
     if (city === "KEY_HUBS") {
-      conditions.push(`cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]`);
+      conditions.push(`b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]`);
     } else if (city) {
-      conditions.push(`$${idx} = ANY(cities)`);
+      conditions.push(`$${idx} = ANY(b.cities)`);
       values.push(city);
       idx++;
     }
 
     if (cuisine) {
-      conditions.push(`$${idx} = ANY(cuisines)`);
+      conditions.push(`$${idx} = ANY(b.cuisines)`);
       values.push(cuisine);
       idx++;
     }
 
     if (tier) {
-      conditions.push(`tier = $${idx}`);
+      conditions.push(`b.tier = $${idx}`);
       values.push(tier);
       idx++;
     }
 
     if (salesStatus) {
-      conditions.push(`sales_status = $${idx}`);
+      conditions.push(`b.sales_status = $${idx}`);
       values.push(salesStatus);
       idx++;
     }
 
+    if (assignedTo === "mine") {
+      const me = await getSessionUser();
+      if (me) {
+        conditions.push(`b.assigned_to_user_id = $${idx}`);
+        values.push(me.id);
+        idx++;
+      }
+    } else if (assignedTo === "unassigned") {
+      conditions.push(`b.assigned_to_user_id IS NULL`);
+    } else if (assignedTo && /^\d+$/.test(assignedTo)) {
+      conditions.push(`b.assigned_to_user_id = $${idx}`);
+      values.push(Number(assignedTo));
+      idx++;
+    }
+
     if (confidence === "high_only") {
-      conditions.push(`chain_confidence IN ('verified', 'high')`);
+      conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
-      conditions.push(`chain_confidence NOT IN ('not_a_chain', 'low')`);
+      conditions.push(`b.chain_confidence NOT IN ('not_a_chain', 'low')`);
     } else if (confidence === "low") {
-      conditions.push(`chain_confidence = 'low'`);
+      conditions.push(`b.chain_confidence = 'low'`);
     } else if (confidence === "not_a_chain") {
-      conditions.push(`chain_confidence = 'not_a_chain'`);
+      conditions.push(`b.chain_confidence = 'not_a_chain'`);
     } else if (confidence === "verified") {
-      conditions.push(`chain_confidence = 'verified'`);
+      conditions.push(`b.chain_confidence = 'verified'`);
     }
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
-    const [brandsRes, summaryRes, filtersRes, byCityRes, byTierRes, byCuisineRes] =
+    const [brandsRes, summaryRes, filtersRes, salesRepsRes, byCityRes, byTierRes, byCuisineRes] =
       await Promise.all([
         pool.query(
           `
           SELECT
-            id,
-            normalized_name,
-            display_name,
-            branch_count,
-            avg_rating::FLOAT AS avg_rating,
-            total_votes,
-            cuisines,
-            cities,
-            sample_photo_url,
-            tier,
-            lead_score,
-            website,
-            phone,
-            ordering_status,
-            tech_stack,
-            chain_confidence,
-            sales_status,
-            sales_notes,
-            data_sources,
-            updated_at
-          FROM brands
+            b.id,
+            b.normalized_name,
+            b.display_name,
+            b.branch_count,
+            b.avg_rating::FLOAT AS avg_rating,
+            b.total_votes,
+            b.cuisines,
+            b.cities,
+            b.sample_photo_url,
+            b.tier,
+            b.lead_score,
+            b.website,
+            b.phone,
+            b.ordering_status,
+            b.tech_stack,
+            b.chain_confidence,
+            b.sales_status,
+            b.sales_notes,
+            b.assigned_to_user_id,
+            u.full_name AS assigned_to_name,
+            u.email AS assigned_to_email,
+            b.data_sources,
+            b.updated_at
+          FROM brands b
+          LEFT JOIN users u ON u.id = b.assigned_to_user_id
           ${whereClause}
-          ORDER BY ${sortBy} ${sortDir} NULLS LAST, lead_score DESC, total_votes DESC, display_name ASC
+          ORDER BY b.${sortBy} ${sortDir} NULLS LAST, b.lead_score DESC, b.total_votes DESC, b.display_name ASC
           LIMIT 500
           `,
           values
@@ -142,6 +163,9 @@ export async function GET(request: NextRequest) {
               '{}'::TEXT[]
             ) AS cuisines
           `
+        ),
+        pool.query(
+          `SELECT id, email, full_name, role FROM users WHERE is_active = TRUE ORDER BY id ASC`
         ),
         pool.query(
           `
@@ -213,6 +237,7 @@ export async function GET(request: NextRequest) {
       filters: {
         cities: f.cities || [],
         cuisines: f.cuisines || [],
+        salesReps: salesRepsRes.rows || [],
       },
     });
   } catch (err) {

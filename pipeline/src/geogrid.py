@@ -192,6 +192,24 @@ VIETNAM_CITIES: Dict[str, CitySpec] = {
         bbox=(12.64, 108.01, 12.71, 108.08),
         default_step_km=2.5,
     ),
+    # 17 Ultra-dense urban core districts (TP.HCM & Ha Noi) for 350m rankby=distance fine sweeps
+    "hcm_q1": CitySpec("hcm_q1", "TP. Hồ Chí Minh", 9, "District", (10.761, 106.687, 10.795, 106.710), 0.35),
+    "hcm_q3": CitySpec("hcm_q3", "TP. Hồ Chí Minh", 9, "District", (10.768, 106.674, 10.793, 106.695), 0.35),
+    "hcm_q5": CitySpec("hcm_q5", "TP. Hồ Chí Minh", 9, "District", (10.748, 106.653, 10.767, 106.685), 0.35),
+    "hcm_q6": CitySpec("hcm_q6", "TP. Hồ Chí Minh", 9, "District", (10.734, 106.625, 10.758, 106.655), 0.40),
+    "hcm_q7": CitySpec("hcm_q7", "TP. Hồ Chí Minh", 9, "District", (10.720, 106.695, 10.756, 106.742), 0.45),
+    "hcm_q10": CitySpec("hcm_q10", "TP. Hồ Chí Minh", 9, "District", (10.762, 106.658, 10.784, 106.681), 0.35),
+    "hcm_phunhuan": CitySpec("hcm_phunhuan", "TP. Hồ Chí Minh", 9, "District", (10.788, 106.670, 10.810, 106.694), 0.35),
+    "hcm_binhthanh": CitySpec("hcm_binhthanh", "TP. Hồ Chí Minh", 9, "District", (10.789, 106.690, 10.822, 106.726), 0.40),
+    "hcm_tanbinh": CitySpec("hcm_tanbinh", "TP. Hồ Chí Minh", 9, "District", (10.784, 106.638, 10.818, 106.672), 0.40),
+    "hcm_govap": CitySpec("hcm_govap", "TP. Hồ Chí Minh", 9, "District", (10.818, 106.645, 10.852, 106.688), 0.45),
+    "hn_hoankiem": CitySpec("hn_hoankiem", "Hà Nội", 10, "District", (21.016, 105.842, 21.042, 105.862), 0.35),
+    "hn_dongda": CitySpec("hn_dongda", "Hà Nội", 10, "District", (21.001, 105.814, 21.028, 105.842), 0.35),
+    "hn_caugiay": CitySpec("hn_caugiay", "Hà Nội", 10, "District", (21.016, 105.780, 21.046, 105.806), 0.40),
+    "hn_haibatrung": CitySpec("hn_haibatrung", "Hà Nội", 10, "District", (20.996, 105.842, 21.018, 105.870), 0.40),
+    "hn_badinh": CitySpec("hn_badinh", "Hà Nội", 10, "District", (21.025, 105.807, 21.048, 105.842), 0.40),
+    "hn_thanhxuan": CitySpec("hn_thanhxuan", "Hà Nội", 10, "District", (20.985, 105.796, 21.010, 105.826), 0.40),
+    "hn_tayho": CitySpec("hn_tayho", "Hà Nội", 10, "District", (21.048, 105.806, 21.080, 105.840), 0.45),
 }
 
 # Full Vietnam territory split into 8 regional bounding boxes (lat 8.3..23.4, lng 102.1..109.5)

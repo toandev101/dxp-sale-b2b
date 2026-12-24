@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 
 function escapeCsv(value: unknown): string {
@@ -19,54 +20,71 @@ export async function GET(request: NextRequest) {
     const tier = (searchParams.get("tier") || "").trim();
     const salesStatus = (searchParams.get("salesStatus") || "").trim();
     const confidence = (searchParams.get("confidence") || "active").trim();
+    const assignedTo = (searchParams.get("assignedTo") || "").trim();
 
-    const conditions: string[] = ["branch_count >= $1"];
+    const conditions: string[] = ["b.branch_count >= $1"];
     const values: unknown[] = [minBranches];
     let idx = 2;
 
     if (city === "KEY_HUBS") {
-      conditions.push(`cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]`);
+      conditions.push(`b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]`);
     } else if (city) {
-      conditions.push(`$${idx} = ANY(cities)`);
+      conditions.push(`$${idx} = ANY(b.cities)`);
       values.push(city);
       idx++;
     }
     if (cuisine) {
-      conditions.push(`$${idx} = ANY(cuisines)`);
+      conditions.push(`$${idx} = ANY(b.cuisines)`);
       values.push(cuisine);
       idx++;
     }
     if (tier) {
-      conditions.push(`tier = $${idx}`);
+      conditions.push(`b.tier = $${idx}`);
       values.push(tier);
       idx++;
     }
     if (salesStatus) {
-      conditions.push(`sales_status = $${idx}`);
+      conditions.push(`b.sales_status = $${idx}`);
       values.push(salesStatus);
       idx++;
     }
+    if (assignedTo === "mine") {
+      const me = await getSessionUser();
+      if (me) {
+        conditions.push(`b.assigned_to_user_id = $${idx}`);
+        values.push(me.id);
+        idx++;
+      }
+    } else if (assignedTo === "unassigned") {
+      conditions.push(`b.assigned_to_user_id IS NULL`);
+    } else if (assignedTo && /^\d+$/.test(assignedTo)) {
+      conditions.push(`b.assigned_to_user_id = $${idx}`);
+      values.push(Number(assignedTo));
+      idx++;
+    }
     if (confidence === "high_only") {
-      conditions.push(`chain_confidence IN ('verified', 'high')`);
+      conditions.push(`b.chain_confidence IN ('verified', 'high')`);
     } else if (confidence === "active") {
-      conditions.push(`chain_confidence NOT IN ('not_a_chain', 'low')`);
+      conditions.push(`b.chain_confidence NOT IN ('not_a_chain', 'low')`);
     } else if (confidence === "low") {
-      conditions.push(`chain_confidence = 'low'`);
+      conditions.push(`b.chain_confidence = 'low'`);
     } else if (confidence === "not_a_chain") {
-      conditions.push(`chain_confidence = 'not_a_chain'`);
+      conditions.push(`b.chain_confidence = 'not_a_chain'`);
     } else if (confidence === "verified") {
-      conditions.push(`chain_confidence = 'verified'`);
+      conditions.push(`b.chain_confidence = 'verified'`);
     }
 
     const res = await pool.query(
       `
       SELECT
-        display_name, branch_count, tier, lead_score, chain_confidence,
-        ordering_status, tech_stack, phone, website, sales_status, sales_notes,
-        avg_rating::FLOAT AS avg_rating, total_votes, cuisines, cities, data_sources
-      FROM brands
+        b.display_name, b.branch_count, b.tier, b.lead_score, b.chain_confidence,
+        b.ordering_status, b.tech_stack, b.phone, b.website, b.sales_status, b.sales_notes,
+        COALESCE(u.full_name, u.email, '') AS assigned_to,
+        b.avg_rating::FLOAT AS avg_rating, b.total_votes, b.cuisines, b.cities, b.data_sources
+      FROM brands b
+      LEFT JOIN users u ON u.id = b.assigned_to_user_id
       WHERE ${conditions.join(" AND ")}
-      ORDER BY lead_score DESC, branch_count DESC, display_name ASC
+      ORDER BY b.lead_score DESC, b.branch_count DESC, b.display_name ASC
       `,
       values
     );
@@ -81,6 +99,7 @@ export async function GET(request: NextRequest) {
       "Nền tảng / Đối thủ",
       "SĐT",
       "Website",
+      "Người phụ trách",
       "Trạng thái Sales",
       "Ghi chú Sales",
       "Đánh giá TB",
@@ -102,6 +121,7 @@ export async function GET(request: NextRequest) {
           r.tech_stack ?? "",
           r.phone ?? "",
           r.website ?? "",
+          r.assigned_to ?? "",
           r.sales_status,
           r.sales_notes ?? "",
           r.avg_rating ?? "",
