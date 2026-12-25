@@ -353,6 +353,7 @@ def enrich_social_and_ceo_serper(
     workers: int = 5,
     mode: str = "ceo_only",
     key_hubs: bool = True,
+    only_checked_within_hours: Optional[int] = None,
     api_key: Optional[str] = None,
     database_url: str = DATABASE_URL,
 ) -> Dict[str, int]:
@@ -376,6 +377,9 @@ def enrich_social_and_ceo_serper(
             "((tax_code IS NOT NULL AND tax_code <> '') OR (company_name IS NOT NULL AND company_name <> ''))"
         )
         filters.append("(legal_representative IS NULL OR legal_representative = '')")
+        if only_checked_within_hours is not None:
+            filters.append("social_mst_checked_at >= NOW() - (%s * INTERVAL '1 hour')")
+            params.append(only_checked_within_hours)
     else:
         filters.append("social_mst_checked_at IS NULL")
         filters.append(

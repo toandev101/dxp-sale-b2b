@@ -714,6 +714,7 @@ def cmd_enrich_social_ceo(args: argparse.Namespace) -> None:
         workers=args.workers,
         mode=args.mode,
         key_hubs=args.key_hubs,
+        only_checked_within_hours=args.only_checked_within_hours,
         api_key=args.api_key,
         database_url=db_url,
     )
@@ -1037,6 +1038,7 @@ def main() -> None:
     p_ceo.add_argument("--max-brands", type=int, default=200)
     p_ceo.add_argument("--workers", type=int, default=5)
     p_ceo.add_argument("--mode", choices=["ceo_only", "full"], default="ceo_only")
+    p_ceo.add_argument("--only-checked-within-hours", type=int, default=None, help="In ceo_only mode, only target brands checked in the last N hours")
     p_ceo.add_argument("--db", choices=["local", "neon"], default="local")
     p_ceo.add_argument("--key-hubs", action="store_true")
     p_ceo.add_argument("--api-key", default=None)
