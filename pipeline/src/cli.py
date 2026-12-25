@@ -398,6 +398,159 @@ def cmd_extract_contacts(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_discover_s1_chains(args: argparse.Namespace) -> None:
+    """
+    Search Google Places Text Search for high-signal 1-branch (S1) brands in HCM & HN
+    that exhibit strong multi-branch cues:
+      - Explicit branch labels ('Chi nhánh', 'Cơ sở', 'CN2', 'CS6', excluding 'không chi nhánh')
+      - Structured branch_name ('Brand - Street/District') with >= 100 reviews or website
+      - Distinctive brands with a custom website and high review volume
+    Graduates hidden 2-branch (S2) and 3+ branch (Tier A/B) chains without scanning mom-and-pop shops.
+    """
+    import re
+
+    db_url = _resolve_db_url(args.db)
+    city_filter = (
+        "AND b.cities && ARRAY['TP. Hồ Chí Minh', 'Hà Nội']::TEXT[]"
+        if args.key_hubs
+        else ""
+    )
+    unchecked_filter = "" if args.recheck else "AND b.s2_checked_at IS NULL"
+
+    non_fnb_re = re.compile(
+        r"\b(spa|salon|clinic|nha khoa|tham my|dai hoc|truong|hotel|khach san|homestay|"
+        r"karaoke|bida|billiards|fitness|yoga|gym|studio|shop|store|mart|sieu thi|pharmacy|nha thuoc|"
+        r"gara|sua xe|rua xe|giat ui|bat dong san|ngan hang|benh vien)\b",
+        re.I,
+    )
+    no_branch_re = re.compile(r"kh[oô]ng\s+chi\s+nh[aá]nh|duy\s+nh[aấ]t", re.I)
+
+    with get_connection(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    b.id,
+                    b.display_name,
+                    b.normalized_name,
+                    b.website,
+                    b.cities,
+                    br.full_name,
+                    br.branch_name,
+                    b.total_votes,
+                    (br.full_name ~* '(chi nhánh|cơ sở|\\mcn\\s*[0-9]|\\mcs\\s*[0-9]|branch\\s*[0-9])') AS has_explicit
+                FROM brands b
+                JOIN LATERAL (
+                    SELECT full_name, branch_name
+                    FROM branches
+                    WHERE brand_id = b.id
+                    ORDER BY vote_count DESC
+                    LIMIT 1
+                ) br ON TRUE
+                WHERE b.branch_count = 1
+                  AND b.chain_confidence NOT IN ('not_a_chain', 'low')
+                  {city_filter}
+                  {unchecked_filter}
+                  AND (
+                      br.full_name ~* '(chi nhánh|cơ sở|\\mcn\\s*[0-9]|\\mcs\\s*[0-9]|branch\\s*[0-9])'
+                      OR (br.branch_name IS NOT NULL AND br.branch_name <> '' AND b.total_votes >= 80)
+                      OR (b.website IS NOT NULL AND b.website <> '' AND b.total_votes >= 120)
+                  )
+                ORDER BY
+                    (br.full_name ~* '(chi nhánh|cơ sở|\\mcn\\s*[0-9]|\\mcs\\s*[0-9]|branch\\s*[0-9])') DESC,
+                    (br.branch_name IS NOT NULL AND br.branch_name <> '') DESC,
+                    (b.website IS NOT NULL AND b.website <> '') DESC,
+                    b.total_votes DESC,
+                    b.id ASC
+                LIMIT %s
+                """,
+                (args.max_brands * 3,),
+            )
+            candidates = cur.fetchall()
+
+    selected = []
+    skipped_ids = []
+    for bid, dname, norm, web, cities, full_name, _bname, _votes, _exp in candidates:
+        if no_branch_re.search(full_name or "") or non_fnb_re.search(norm or ""):
+            skipped_ids.append(bid)
+            continue
+        if is_generic_or_coincidental_name(norm, web) or len(norm.replace(" ", "")) < 4:
+            skipped_ids.append(bid)
+            continue
+        # Clean stray trailing punctuation (e.g. "Taco Nón Lá (" -> "Taco Nón Lá")
+        clean_q = re.sub(r"[\(\[\-–—:,/]+$", "", dname).strip()
+        if len(clean_q) < 4:
+            skipped_ids.append(bid)
+            continue
+        city_list = cities or ["TP. Hồ Chí Minh"]
+        primary_city = (
+            next((c for c in city_list if c in ("TP. Hồ Chí Minh", "Hà Nội")), city_list[0])
+            if args.key_hubs
+            else city_list[0]
+        )
+        selected.append((bid, clean_q, primary_city))
+        if len(selected) >= args.max_brands:
+            break
+
+    if skipped_ids:
+        with get_connection(db_url) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE brands SET s2_checked_at = NOW() WHERE id = ANY(%s)",
+                    (skipped_ids,),
+                )
+            conn.commit()
+
+    if not selected:
+        print("[S1 Discovery] No unchecked high-signal S1 candidates found.", flush=True)
+        return
+
+    queries = [f"{qname} {city}" for _bid, qname, city in selected]
+    print(
+        f"[S1 Discovery ({args.db})] Checking {len(queries)} high-signal 1-branch brands via Google Text Search (skipped {len(skipped_ids)} non-chain/non-F&B)...",
+        flush=True,
+    )
+    branches = fetch_google_places_text(
+        queries=queries,
+        api_key=args.api_key,
+        max_pages=1,
+    )
+    res = import_branches(
+        branches,
+        source_name="google_text:s1_discovery",
+        database_url=db_url,
+    )
+
+    selected_ids = [bid for bid, _q, _c in selected]
+    with get_connection(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE brands SET s2_checked_at = NOW() WHERE id = ANY(%s)",
+                (selected_ids,),
+            )
+            cur.execute(
+                """
+                SELECT display_name, branch_count
+                FROM brands
+                WHERE id = ANY(%s) AND branch_count >= 2
+                ORDER BY branch_count DESC
+                """,
+                (selected_ids,),
+            )
+            promoted = cur.fetchall()
+        conn.commit()
+
+    tier_a_plus = [(n, c) for n, c in promoted if c >= 3]
+    tier_s2 = [(n, c) for n, c in promoted if c == 2]
+    print(
+        f"[S1 Discovery ({args.db})] Imported {res['upserted_branches']} branches; "
+        f"promoted {len(tier_a_plus)} into Tier A+ (>= 3 CN) and {len(tier_s2)} into S2 (2 CN) out of {len(selected)} checked!",
+        flush=True,
+    )
+    for name, bcnt in tier_a_plus[:35]:
+        print(f"  ^ TIER A+: {name} -> {bcnt} branches", flush=True)
+
+
 def cmd_discover_s2_chains(args: argparse.Namespace) -> None:
     """
     Search Google Places Text Search for top distinctive 2-branch (S2) brands in HCM & HN
@@ -822,6 +975,14 @@ def main() -> None:
     p_contacts.add_argument("--key-hubs", action="store_true")
     p_contacts.add_argument("--recrawl", action="store_true")
     p_contacts.set_defaults(func=cmd_extract_contacts)
+
+    p_s1 = sub.add_parser("discover-s1-chains", help="Check high-signal 1-branch (S1) brands (with 'Chi nhánh/Cơ sở' or structured branch names) to uncover hidden S2 & Tier A+ chains")
+    p_s1.add_argument("--max-brands", type=int, default=450)
+    p_s1.add_argument("--db", choices=["local", "neon"], default="local", help="Target database ('local' or 'neon')")
+    p_s1.add_argument("--key-hubs", action="store_true")
+    p_s1.add_argument("--recheck", action="store_true")
+    p_s1.add_argument("--api-key", default=None)
+    p_s1.set_defaults(func=cmd_discover_s1_chains)
 
     p_s2 = sub.add_parser("discover-s2-chains", help="Check top distinctive 2-branch (S2) brands via Google Text Search to graduate hidden 3+ branch chains")
     p_s2.add_argument("--max-brands", type=int, default=120)
