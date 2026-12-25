@@ -33,6 +33,35 @@ COMPANY_TITLE_RE = re.compile(
 )
 
 
+INVALID_REP_SUBSTRINGS = (
+    "pháp luật",
+    "phap luat",
+    "doanh nghiệp",
+    "doanh nghiep",
+    "số cccd",
+    "so cccd",
+    "họ và tên",
+    "ho va ten",
+    "nhãn hàng",
+    "nhan hang",
+    "thôn ",
+    "xã ",
+    "phường ",
+    "quận ",
+    "huyện ",
+    "tỉnh ",
+    "thành phố",
+    "công ty",
+    "cong ty",
+    "chi nhánh",
+    "chi nhanh",
+    "văn phòng",
+    "van phong",
+    "cửa hàng",
+    "cua hang",
+)
+
+
 def parse_legal_rep_from_text(text: str) -> Optional[str]:
     if not text:
         return None
@@ -41,16 +70,26 @@ def parse_legal_rep_from_text(text: str) -> Optional[str]:
         if not m:
             continue
         raw = m.group(1).strip()
+        # Strip leading Vietnamese filler words like "là", "của công ty là", "ông", "bà"
+        raw = re.sub(
+            r"^(?:theo\s+ph[aá]p\s+lu[aậ]t\s+)?(?:c[uủ]a\s+(?:c[oô]ng\s*ty|doanh\s*nghi[eệ]p)\s+)?(?:l[aà]|[oô]ng|b[aà])\s+",
+            "",
+            raw,
+            flags=re.I,
+        ).strip()
         # Trim trailing metadata words that often follow in Vietnamese Google snippets
         cleaned = re.split(
-            r"\b(?:địa\s*chỉ|dia\s*chi|ngày\s*hoạt|ngay\s*hoat|ngày\s*cấp|ngay\s*cap|mã\s*số|ma\s*so|mst|tình\s*trạng|tinh\s*trang|điện\s*thoại|dien\s*thoai|quản\s*lý|quan\s*ly|ngành\s*nghề|nganh\s*nghe|cập\s*nhật|cap\s*nhat|trạng\s*thái|trang\s*thai|loại\s*hình|loai\s*hinh|ngoài\s*ra|ngoai\s*ra)\b",
+            r"\b(?:địa\s*chỉ|dia\s*chi|số\s*nhà|so\s*nha|ngày\s*hoạt|ngay\s*hoat|ngày\s*cấp|ngay\s*cap|mã\s*số|ma\s*so|mst|tình\s*trạng|tinh\s*trang|điện\s*thoại|dien\s*thoai|quản\s*lý|quan\s*ly|ngành\s*nghề|nganh\s*nghe|cập\s*nhật|cap\s*nhat|trạng\s*thái|trang\s*thai|loại\s*hình|loai\s*hinh|ngoài\s*ra|ngoai\s*ra|quốc\s*tịch|quoc\s*tich|nơi\s*đăng|noi\s*dang)\b",
             raw,
             maxsplit=1,
             flags=re.I,
         )[0].strip(" .,:;-–—|()[]\"'")
+        low_clean = cleaned.lower()
+        if any(bad in low_clean for bad in INVALID_REP_SUBSTRINGS):
+            continue
         words = [w for w in cleaned.split() if len(w) >= 1]
-        # Vietnamese person names typically have 2 to 6 words and no digits
-        if 2 <= len(words) <= 6 and not any(ch.isdigit() for ch in cleaned):
+        # Vietnamese person names typically have 2 to 5 words and no digits
+        if 2 <= len(words) <= 5 and not any(ch.isdigit() for ch in cleaned):
             return " ".join(words).title() if cleaned.isupper() else " ".join(words)
     return None
 
