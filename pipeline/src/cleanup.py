@@ -884,14 +884,28 @@ def _has_matching_brand_domain(normalized_name: str, website: Optional[str]) -> 
     return any(t in host_base for t in non_generic)
 
 
+NON_FNB_NOISE_RE = re.compile(
+    r"\b("
+    r"dien may|the gioi di dong|tgdd|playstation|quan net|cyber\s*game|gaming|computer|laptop|vi tinh|"
+    r"sua bep|dung cu bep|thiet bi bep|dai ly gao|cua hang gao|du hoc|anh ngu|giao duc|lop ve|"
+    r"cong vien|so xay dung|ngan hang|livebank|tpbank|vietcombank|techcombank|bidv|agribank|"
+    r"hair salon|hair studio|nail|barber|fitness|yoga|gym|spa|tham my|tri seo|nha khoa|clinic|"
+    r"benh vien|nha thuoc|pharmacy|khach san|homestay|karaoke|bida|billiards|travel|du lich|"
+    r"kho gach|cho do cu|duc nhom|bat dong san|ac quy|hoa tuoi|flower|xi ma|suri store|"
+    r"sieu thi|cua hang tien loi|gara|sua xe|rua xe|giat ui|chung cu|complex"
+    r")\b",
+    re.I,
+)
+
+
 def is_generic_or_coincidental_name(
     normalized_name: str,
     website: Optional[str] = None,
 ) -> bool:
     """
-    Returns True when a grouped brand name is clearly a generic dish/venue description
-    (e.g. 'lo banh mi', 'quan bun bo', 'tiem an vat', 'chao dinh duong') or a common
-    Vietnamese person/coincidental name ('thanh', 'thuy linh', 'minh anh', 'co ba')
+    Returns True when a grouped brand name is clearly a non-F&B business,
+    a generic dish/venue description (e.g. 'lo banh mi', 'quan bun bo', 'tiem an vat'),
+    or a common Vietnamese person/coincidental name ('thanh', 'thuy linh', 'co ba')
     without a matching custom brand domain.
     """
     key = " ".join(normalized_name.strip().lower().split())
@@ -899,6 +913,8 @@ def is_generic_or_coincidental_name(
         return True
     if key in WHITELIST_REAL_BRAND_KEYS:
         return False
+    if NON_FNB_NOISE_RE.search(key):
+        return True
     if _has_matching_brand_domain(key, website):
         return False
     if key in GENERIC_NON_BRAND_KEYS:
@@ -1027,6 +1043,9 @@ def reclassify_generic_chains(database_url: str = DATABASE_URL) -> Dict[str, int
 
 
 VARIANT_STRIP_PREFIXES = (
+    "ca phe the gioi ",
+    "tra sua olong ",
+    "curry house ",
     "nha hang chay ",
     "nha hang nhat ban ",
     "nha hang ",
@@ -1065,6 +1084,10 @@ VARIANT_STRIP_SUFFIXES = (
     " japanese dining",
     " restaurant",
     " vietnam",
+    " viet nam",
+    " ho chi minh",
+    " sai gon",
+    " ha noi",
     " coffee",
     " cafe",
     " kiosk",

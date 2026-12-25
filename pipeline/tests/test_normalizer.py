@@ -86,3 +86,26 @@ def test_normalize_payload_deduplicates_and_parses_search_shape():
     assert branches[0].brand_display_name == "ToCoToCo"
     assert branches[0].branch_name == "62 Phổ Quang"
     assert branches[0].city == "TP. Hồ Chí Minh"
+
+
+def test_non_fnb_noise_filter_and_variant_keys():
+    from pipeline.src.cleanup import canonical_variant_keys, is_generic_or_coincidental_name
+
+    assert is_generic_or_coincidental_name("the gioi di dong", "https://thegioididong.com") is True
+    assert is_generic_or_coincidental_name("dien may xanh", "https://dienmayxanh.com") is True
+    assert is_generic_or_coincidental_name("sua bep tu tai nha ha noi") is True
+    assert is_generic_or_coincidental_name("max playstation") is True
+    assert is_generic_or_coincidental_name("tpbank livebank", "https://tpb.vn") is True
+    assert is_generic_or_coincidental_name("kokoria", "https://kokoria.vn") is False
+    assert is_generic_or_coincidental_name("bhc chicken") is False
+
+    assert canonical_variant_keys("tra sua olong lasimi")[0] == canonical_variant_keys("lasimi")[0]
+    assert (
+        canonical_variant_keys("ca phe the gioi trung nguyen legend")[0]
+        == canonical_variant_keys("trung nguyen legend")[0]
+    )
+    assert (
+        canonical_variant_keys("curry house coco ichibanya")[0]
+        == canonical_variant_keys("coco ichibanya vietnam")[0]
+    )
+
