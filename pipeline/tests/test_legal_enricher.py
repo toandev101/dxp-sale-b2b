@@ -42,3 +42,27 @@ def test_parse_facebook_from_serper():
         },
     ]
     assert parse_facebook_from_serper(items, "Laha Coffee") == "https://www.facebook.com/LahaCoffeeVN"
+
+
+def test_parse_mst_skips_unrelated_non_fnb_industry():
+    items = [
+        {
+            "title": "0108641658 - CÔNG TY TNHH DƯỢC PHẨM POPEYES - MaSoThue",
+            "link": "https://masothue.com/0108641658-cong-ty-tnhh-duoc-pham-popeyes",
+            "snippet": "Người đại diện: NGUYỄN VĂN A.",
+        }
+    ]
+    res = parse_mst_and_company_from_serper(items, "Popeyes")
+    assert res["tax_code"] is None
+    assert res["company_name"] is None
+    assert res["legal_representative"] is None
+
+
+def test_parse_legal_rep_rejects_snippet_boilerplate():
+    assert parse_legal_rep_from_text("Người đại diện: Để xem thông tin") is None
+    assert parse_legal_rep_from_text("Người đại diện trên dulieuphapluat") is None
+    assert parse_legal_rep_from_text("Người đại diện theo pháp luật") is None
+    assert parse_legal_rep_from_text("Người đại diện: Thông tin bổ sung") is None
+    assert parse_legal_rep_from_text("Người đại diện: Tống Thị Như Phúc") == "Tống Thị Như Phúc"
+
+

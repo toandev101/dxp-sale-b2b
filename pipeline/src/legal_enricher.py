@@ -36,6 +36,20 @@ COMPANY_TITLE_RE = re.compile(
 INVALID_REP_SUBSTRINGS = (
     "pháp luật",
     "phap luat",
+    "theo pháp",
+    "theo phap",
+    "hợp pháp",
+    "hop phap",
+    "đại diện",
+    "dai dien",
+    "để xem",
+    "de xem",
+    "dulieuphapluat",
+    "masothue",
+    "thông tin",
+    "thong tin",
+    "và ngành",
+    "va nganh",
     "doanh nghiệp",
     "doanh nghiep",
     "số cccd",
@@ -59,6 +73,8 @@ INVALID_REP_SUBSTRINGS = (
     "van phong",
     "cửa hàng",
     "cua hang",
+    "quán ",
+    "quan ",
 )
 
 
@@ -84,6 +100,8 @@ def parse_legal_rep_from_text(text: str) -> Optional[str]:
             maxsplit=1,
             flags=re.I,
         )[0].strip(" .,:;-–—|()[]\"'")
+        if not cleaned or cleaned[0].islower():
+            continue
         low_clean = cleaned.lower()
         if any(bad in low_clean for bad in INVALID_REP_SUBSTRINGS):
             continue
@@ -92,6 +110,18 @@ def parse_legal_rep_from_text(text: str) -> Optional[str]:
         if 2 <= len(words) <= 5 and not any(ch.isdigit() for ch in cleaned):
             return " ".join(words).title() if cleaned.isupper() else " ".join(words)
     return None
+
+
+NON_FNB_COMPANY_RE = re.compile(
+    r"(?:d[uư][oợ]c\s*ph[aẩ]m|x[aâ]y\s*d[uự]ng|b[aấ]t\s*[dđ][oộ]ng\s*s[aả]n|v[aậ]n\s*t[aả]i|"
+    r"c[oơ]\s*kh[ií]|d[eệ]t\s*may|may\s*m[aặ]c|[dđ]i[eệ]n\s*l[aạ]nh|[dđ]i[eệ]n\s*m[aá]y|"
+    r"th[oờ]i\s*trang|m[yỹ]\s*ph[aẩ]m|b[aả]o\s*hi[eể]m|n[oộ]i\s*th[aấ]t|ki[eế]n\s*tr[uú]c|"
+    r"ph[aầ]n\s*m[eề]m|thi[eế]t\s*b[iị]\s*y\s*t[eế]|nha\s*khoa|th[aẩ]m\s*m[yỹ]|logistics|"
+    r"v[aậ]t\s*li[eệ]u|h[oó]a\s*ch[aấ]t|bao\s*b[iì]|gi[aá]o\s*d[uụ]c|anh\s*ng[uữ]|du\s*h[oọ]c|"
+    r"[oô]\s*t[oô]|xe\s*m[aá]y|vi[eễ]n\s*th[oô]ng|b[eệ]nh\s*vi[eệ]n|ph[oò]ng\s*kh[aá]m|"
+    r"ch[uứ]ng\s*kho[aá]n|ph[aâ]n\s*b[oó]n|thu[oố]c\s*b[aả]o\s*v[eệ])",
+    re.I,
+)
 
 
 def parse_mst_and_company_from_serper(
@@ -109,9 +139,11 @@ def parse_mst_and_company_from_serper(
         link = str(item.get("link") or "")
         combined = f"{title} | {snippet}"
 
-        # If searching by brand name (no existing MST), verify relevance
+        # If searching by brand name (no existing MST), verify relevance and reject clearly non-F&B industries
         if not existing_mst:
             if not matches_brand_name(brand_name, combined, link):
+                continue
+            if NON_FNB_COMPANY_RE.search(title):
                 continue
 
         if not found_mst:
@@ -295,8 +327,13 @@ def _enrich_one_social_ceo(
                 if res.tax_code and not cur_mst:
                     vq = fetch_vietqr_business(res.tax_code)
                     if vq:
-                        res.company_name = vq["company_name"] or res.company_name
-                        res.hq_address = vq["hq_address"]
+                        if vq["company_name"] and NON_FNB_COMPANY_RE.search(vq["company_name"]):
+                            res.tax_code = None
+                            res.company_name = None
+                            res.legal_representative = None
+                        else:
+                            res.company_name = vq["company_name"] or res.company_name
+                            res.hq_address = vq["hq_address"]
 
             # 2. Lookup missing Facebook Fanpage (only in full mode)
             if mode == "full" and not cur_fb:
